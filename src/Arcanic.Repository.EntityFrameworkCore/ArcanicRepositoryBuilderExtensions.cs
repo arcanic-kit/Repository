@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Arcanic.Repository.Diagnostics;
 using Arcanic.Repository.EntityFrameworkCore.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -124,7 +125,8 @@ public static class ArcanicRepositoryBuilderExtensions
 
         foreach (var serviceType in serviceTypes)
         {
-            builder.Services.TryAdd(ServiceDescriptor.Describe(serviceType, provider => provider.GetRequiredService(repositoryType), lifetime));
+            // The interfaces resolve the class, so they share its instance; Arcanic.Repository.OpenTelemetry wraps it.
+            builder.Services.TryAdd(ServiceDescriptor.Describe(serviceType, provider => RepositoryDecorator.Resolve(provider, serviceType, repositoryType), lifetime));
         }
     }
 }

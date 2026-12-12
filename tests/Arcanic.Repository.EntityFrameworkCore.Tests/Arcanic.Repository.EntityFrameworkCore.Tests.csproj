@@ -10,4 +10,9 @@
     <ProjectReference Include="..\..\src\Arcanic.Repository.EntityFrameworkCore\Arcanic.Repository.EntityFrameworkCore.csproj" />
   </ItemGroup>
 
+  <!-- Shared telemetry test helpers -->
+  <ItemGroup>
+    <Compile Include="..\Shared\**\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
 </Project>

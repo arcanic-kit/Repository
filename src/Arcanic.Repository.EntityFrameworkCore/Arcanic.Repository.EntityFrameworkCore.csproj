@@ -23,4 +23,12 @@
     <ProjectReference Include="..\Arcanic.Repository.Abstractions\Arcanic.Repository.Abstractions.csproj" />
   </ItemGroup>
 
+  <!-- The telemetry (Diagnostics/RepositoryTelemetry) is internal: tests observe it, and the OpenTelemetry add-on
+       configures it. The add-on depends on exactly this package's version (ExactProjectReferenceVersions). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arcanic.Repository.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry" />
+    <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry.Tests" />
+  </ItemGroup>
+
 </Project>

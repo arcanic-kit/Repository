@@ -14,7 +14,9 @@ public static class InfrastructureExtensions
 
         services
             .AddArcanicRepository<AppDbContext>()
-            .AddRepositoriesFromAssemblyContaining<AppDbContext>();
+            .AddRepositoriesFromAssemblyContaining<AppDbContext>()
+            // A span and a duration metric for every save and built-in read, exported by the host's OpenTelemetry setup (Program.cs).
+            .AddTelemetry();
 
         return services;
     }

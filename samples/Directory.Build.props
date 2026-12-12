@@ -3,7 +3,7 @@
   <!-- Repository-wide settings (nullable, warnings as errors, CI determinism, ...). -->
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
-  <!-- Samples run on the latest .NET only. -->
+  <!-- Samples run on the latest .NET only, and must stay single-targeted: Aspire cannot start a multi-targeted project. -->
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <!-- The Web SDK warns when `dotnet pack` reaches a non-packable web project; samples are never packed. -->

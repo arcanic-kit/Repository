@@ -25,6 +25,7 @@
 - 🗄️ **Entity Framework Core**: derive from `EfCoreRepository<TDbContext, TAggregate, TId>` or `EfCoreReadRepository<TDbContext, TAggregate, TId>` and write only your queries
 - 🌱 **Safe updates of aggregates**: new child entities with keys your domain generated are inserted, not taken for existing rows
 - 💉 **Dependency injection**: register every repository of an assembly in one call, as its class and each of its repository interfaces
+- 🔭 **OpenTelemetry**: a span and a duration metric for every save and repository query, with one call
 - 🪶 **A clean domain layer**: the abstractions package has no dependencies at all
 
 ## 📦 Installation
@@ -32,18 +33,20 @@
 ```bash
 dotnet add package Arcanic.Repository.Abstractions         # in the domain project
 dotnet add package Arcanic.Repository.EntityFrameworkCore  # in the infrastructure project
+dotnet add package Arcanic.Repository.OpenTelemetry        # tracing and metrics (optional)
 ```
 
 | Package | What it holds | Depends on |
 |---|---|---|
 | `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IReadRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`) | nothing |
 | `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, `EfCoreReadRepository<TDbContext, TAggregate, TId>`, the EF Core unit of work, registration | the abstractions, `Microsoft.EntityFrameworkCore` |
+| `Arcanic.Repository.OpenTelemetry` | `AddTelemetry()`: tracing and metrics | the EF Core package (same version), `OpenTelemetry.Api.ProviderBuilderExtensions` |
 
 > 🎯 Targets **.NET 10** and **.NET 11**, with EF Core 10 and 11 respectively.
 >
 > 🔢 The major version follows .NET: **11.x** supports .NET 10 and 11.
 
-Every public type is in the `Arcanic.Repository` namespace, so one `using Arcanic.Repository;` covers both packages.
+Every public type is in the `Arcanic.Repository` namespace, so one `using Arcanic.Repository;` covers all the packages.
 
 ## 🚀 Quick start
 
@@ -226,6 +229,61 @@ services
 
 > ⚠️ Assembly scanning uses reflection, so it isn't trimming or Native AOT safe: the scanning methods carry `[RequiresUnreferencedCode]`. `AddRepository<T>` is annotated for the trimmer.
 
+## 🔭 OpenTelemetry
+
+Trace every save of the unit of work and every repository call, and measure how long they take:
+
+```csharp
+services.AddArcanicRepository<AppDbContext>()
+    .AddRepositoriesFromAssemblyContaining<AppDbContext>()
+    .AddTelemetry(); // 🔭 that's all the repositories need (package Arcanic.Repository.OpenTelemetry)
+```
+
+`AddTelemetry()` plugs the repositories into your app's OpenTelemetry setup. Your app still chooses where telemetry goes:
+
+```csharp
+builder.Services.AddOpenTelemetry()
+    .WithTracing(tracing => tracing.AddAspNetCoreInstrumentation())
+    .WithMetrics(metrics => metrics.AddAspNetCoreInstrumentation())
+    .UseOtlpExporter(); // Aspire dashboard, Jaeger, Grafana, ...
+```
+
+A request then reads as one trace. With [Arcanic.Mediator](https://github.com/arcanic-kit/Mediator)'s own `AddTelemetry()`, the repository spans nest under the handler:
+
+```
+POST /products
+└─ Send CreateProductCommand
+   └─ Handle CreateProductCommandHandler
+      ├─ NameExists ProductRepository
+      └─ SaveChanges AppDbContext
+```
+
+Your repositories need nothing for it: every asynchronous method of a repository derived from `EfCoreRepository` or `EfCoreReadRepository`, the built-in reads and your own queries alike, gets a span named after the method (without its `Async` suffix) and the repository. `ListAsync` of `ProductReadRepository` becomes `List ProductReadRepository`.
+
+| Span | Attributes |
+|------|------------|
+| `SaveChanges {DbContext}`: `IUnitOfWork.SaveChangesAsync` | `arcanic.repository.db_context.type`, `arcanic.repository.save.entries_written` |
+| `{Operation} {Repository}`: every asynchronous repository method returning a `Task` | `arcanic.repository.operation`, `arcanic.repository.kind` (`Write` or `Read`), `arcanic.repository.type`, `arcanic.repository.aggregate.type` |
+
+The SQL itself is traced by your database's instrumentation (the sample uses `AddEntityFrameworkCoreInstrumentation()`), whose spans nest under these. `AddAsync`, `Update` and `Remove` only stage changes in memory, so they aren't traced: the save is where the database is reached.
+
+How it works: with `AddTelemetry()`, the repository interfaces (`IProductReadRepository`, `IRepository<Product, Guid>`, ...) resolve a [`DispatchProxy`](https://learn.microsoft.com/dotnet/api/system.reflection.dispatchproxy) that forwards each call to the scope's repository inside its span. So:
+
+- 🔌 Get repositories through their interfaces, by injection or `IUnitOfWork.GetRepository<T>()`. A repository resolved by its class, or one that calls its own methods, isn't proxied: only its built-in reads are traced then.
+- 🧩 Methods returning a `ValueTask` aren't traced; return a `Task`.
+- 📦 Native AOT can't generate the proxy: there, only the saves and the built-in reads are traced. When something throws, the span gets an `Error` status, an `error.type` attribute and the exception (type, message and stack trace) as a span event. A cancellation through the operation's own token isn't counted as an error, on the span or in the metrics.
+
+📊 Two histograms (seconds), with the attributes of their spans (but not `entries_written`) and, on failure, `error.type`:
+
+- `arcanic.repository.save.duration`: every `SaveChangesAsync`
+- `arcanic.repository.operation.duration`: every traced repository method
+
+> 💡 `AddTelemetry(o => o.EnableMetrics = false)` keeps tracing only (or `EnableTracing = false` for metrics only). Not using `Arcanic.Repository.OpenTelemetry`? Subscribe directly with `AddSource("Arcanic.Repository")` and `AddMeter("Arcanic.Repository")`.
+>
+> 🔒 Database exception messages can contain the values being written, such as the duplicate key of a unique index. `AddTelemetry(o => o.RecordExceptionMessages = false)` keeps them out of your telemetry backend; failed spans still get the status, `error.type`, and the types and stack traces of the exception and its inner exceptions.
+>
+> ⚡ With no listener attached, nothing creates a span, and a save allocates nothing extra. Repository calls still go through the proxy, which then only forwards them through a delegate compiled once per method: no reflection per call, only the argument array `DispatchProxy` builds.
+
 ## 🧪 Sample
 
 [`samples/CleanArchitecture`](samples/CleanArchitecture) is a Web API with a domain, an application layer on [Arcanic.Mediator](https://github.com/arcanic-kit/Mediator), and an infrastructure layer on SQLite:
@@ -233,6 +291,12 @@ services
 ```bash
 dotnet run --project samples/CleanArchitecture/CleanArchitecture.WebApi
 # OpenAPI UI at http://localhost:5190/scalar/v1, requests in CleanArchitecture.WebApi.http
+```
+
+🔭 To see the traces and metrics, start it through [Aspire](https://aspire.dev) instead. The app host launches the API and opens the Aspire dashboard, where each request shows its mediator, repository and SQL spans:
+
+```bash
+dotnet run --project samples/CleanArchitecture/CleanArchitecture.AppHost
 ```
 
 ## 🧰 The Arcanic kit

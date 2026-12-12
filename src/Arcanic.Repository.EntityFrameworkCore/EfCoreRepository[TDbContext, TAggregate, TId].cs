@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics.CodeAnalysis;
+using Arcanic.Repository.Diagnostics;
 using Arcanic.Repository.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -15,7 +16,10 @@ namespace Arcanic.Repository;
 /// The repository only stages changes in the change tracker of <typeparamref name="TDbContext"/>; the
 /// <see cref="IUnitOfWork"/> registered by <c>AddArcanicRepository&lt;TDbContext&gt;</c> saves them. Every member is
 /// virtual, so a repository can, for example, include child collections in <see cref="GetByIdAsync"/> or reconcile
-/// them in <see cref="Update"/>.
+/// them in <see cref="Update"/>. With <c>AddTelemetry()</c> (package <c>Arcanic.Repository.OpenTelemetry</c>), every
+/// asynchronous method of the repository but <see cref="AddAsync"/>, its own queries included, runs inside a span named
+/// after the method and the repository (<c>GetWithReviews ProductRepository</c>) when it's called through one of its
+/// interfaces.
 /// </remarks>
 /// <typeparam name="TDbContext">The context the repository reads and stages changes through.</typeparam>
 /// <typeparam name="TAggregate">The aggregate root.</typeparam>
@@ -49,8 +53,10 @@ public abstract class EfCoreRepository<TDbContext, [DynamicallyAccessedMembers(E
 
     /// <inheritdoc />
     /// <remarks>Loads the root only, not its navigations: override it to include them.</remarks>
-    public virtual async Task<TAggregate?> GetByIdAsync(TId id, CancellationToken cancellationToken = default) =>
-        await Set.FindAsync([id], cancellationToken).ConfigureAwait(false);
+    public virtual Task<TAggregate?> GetByIdAsync(TId id, CancellationToken cancellationToken = default) =>
+        RepositoryTelemetry.ShouldTraceOperation(this)
+            ? TraceGetByIdAsync(id, cancellationToken)
+            : FindByIdAsync(id, cancellationToken);
 
     /// <inheritdoc />
     public virtual async Task AddAsync(TAggregate aggregate, CancellationToken cancellationToken = default)
@@ -106,6 +112,20 @@ public abstract class EfCoreRepository<TDbContext, [DynamicallyAccessedMembers(E
 
         Set.Remove(aggregate);
     }
+
+    // The traced path is its own method, so the closure is only allocated when telemetry listens. The tracing proxy of
+    // Arcanic.Repository.OpenTelemetry traces calls through the interfaces itself: this one then doesn't.
+    private Task<TAggregate?> TraceGetByIdAsync(TId id, CancellationToken cancellationToken) =>
+        RepositoryTelemetry.TraceOperationAsync(
+            nameof(GetByIdAsync),
+            RepositoryKind.Write,
+            GetType(),
+            typeof(TAggregate),
+            token => FindByIdAsync(id, token),
+            cancellationToken);
+
+    private Task<TAggregate?> FindByIdAsync(TId id, CancellationToken cancellationToken) =>
+        Set.FindAsync([id], cancellationToken).AsTask();
 
     // Walks the navigations from principal to dependent only, the entities the aggregate holds: never back to a
     // principal, nor across a many-to-many skip navigation to another aggregate. Owned entities are left to EF Core,

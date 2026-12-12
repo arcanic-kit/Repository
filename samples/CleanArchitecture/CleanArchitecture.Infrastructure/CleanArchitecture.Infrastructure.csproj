@@ -5,7 +5,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\..\src\Arcanic.Repository.EntityFrameworkCore\Arcanic.Repository.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\..\src\Arcanic.Repository.OpenTelemetry\Arcanic.Repository.OpenTelemetry.csproj" />
     <ProjectReference Include="..\CleanArchitecture.Application\CleanArchitecture.Application.csproj" />
   </ItemGroup>
 

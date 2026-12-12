@@ -18,7 +18,9 @@ public static class ApplicationExtensions
                 configuration.HandlerLifetime = InstanceLifetime.Scoped;
             })
             .AddCommands(Assembly.GetExecutingAssembly())
-            .AddQueries(Assembly.GetExecutingAssembly());
+            .AddQueries(Assembly.GetExecutingAssembly())
+            // A span and a duration metric for every command and query, exported by the host's OpenTelemetry setup (Program.cs).
+            .AddTelemetry();
 
         return services;
     }

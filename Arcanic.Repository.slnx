@@ -23,15 +23,19 @@
     <Project Path="samples/CleanArchitecture/CleanArchitecture.Application/CleanArchitecture.Application.csproj" />
     <Project Path="samples/CleanArchitecture/CleanArchitecture.Infrastructure/CleanArchitecture.Infrastructure.csproj" />
     <Project Path="samples/CleanArchitecture/CleanArchitecture.WebApi/CleanArchitecture.WebApi.csproj" />
+    <Project Path="samples/CleanArchitecture/CleanArchitecture.AppHost/CleanArchitecture.AppHost.csproj" />
   </Folder>
   <Folder Name="/src/">
     <File Path="src/Directory.Build.props" />
+    <File Path="src/Directory.Build.targets" />
     <Project Path="src/Arcanic.Repository.Abstractions/Arcanic.Repository.Abstractions.csproj" />
     <Project Path="src/Arcanic.Repository.EntityFrameworkCore/Arcanic.Repository.EntityFrameworkCore.csproj" />
+    <Project Path="src/Arcanic.Repository.OpenTelemetry/Arcanic.Repository.OpenTelemetry.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
     <Project Path="tests/Arcanic.Repository.Abstractions.Tests/Arcanic.Repository.Abstractions.Tests.csproj" />
     <Project Path="tests/Arcanic.Repository.EntityFrameworkCore.Tests/Arcanic.Repository.EntityFrameworkCore.Tests.csproj" />
+    <Project Path="tests/Arcanic.Repository.OpenTelemetry.Tests/Arcanic.Repository.OpenTelemetry.Tests.csproj" />
   </Folder>
 </Solution>
