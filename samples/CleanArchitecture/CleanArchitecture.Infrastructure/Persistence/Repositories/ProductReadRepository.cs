@@ -5,7 +5,8 @@ using CleanArchitecture.Domain.Products;
 namespace CleanArchitecture.Infrastructure.Persistence.Repositories;
 
 // The read side on Dapper, the write side (ProductRepository) on EF Core. Through IDbSession, the queries run on the
-// AppDbContext's connection, in its transaction when one is open. ExistsAsync and CountAsync come from DapperReadRepository.
+// SQLite connection UseDapperSqlite gives Dapper, not the AppDbContext's. ExistsAsync and CountAsync come from
+// DapperReadRepository.
 internal sealed class ProductReadRepository(IDbSession session)
     : DapperReadRepository<Product, Guid>(session), IProductReadRepository
 {

@@ -9,8 +9,9 @@ namespace Arcanic.Repository;
 /// <para>
 /// One session per scope, chosen at registration: <c>UseEntityFrameworkCore&lt;TDbContext&gt;()</c> makes it the
 /// <c>DbContext</c>, so a Dapper repository next to EF Core repositories runs on the context's connection and saves
-/// with its changes; <c>UseDapper(...)</c> makes it a connection of its own. <see cref="IUnitOfWork.SaveChangesAsync"/>
-/// calls <see cref="SaveChangesAsync"/>.
+/// with its changes; <c>UseDapper(connectionFactory)</c> alone makes it a connection of its own. Next to EF Core,
+/// <c>UseDapper(connectionFactory)</c> gives the read repositories that connection instead
+/// (<see cref="GetOpenReadConnectionAsync"/>). <see cref="IUnitOfWork.SaveChangesAsync"/> calls <see cref="SaveChangesAsync"/>.
 /// </para>
 /// <para>
 /// Implement it to plug in another data access technology, and register it with <c>UseDbSession&lt;TSession&gt;()</c>.
@@ -35,6 +36,22 @@ public interface IDbSession
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The open connection.</returns>
     ValueTask<DbConnection> GetOpenConnectionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Gets the transaction the read repositories' queries run in: <see cref="CurrentTransaction"/>, unless they have a
+    /// connection of their own (<c>UseDapper(connectionFactory)</c> next to EF Core), which runs in none.
+    /// </summary>
+    DbTransaction? ReadTransaction => CurrentTransaction;
+
+    /// <summary>
+    /// Gets the connection the read repositories' queries run on, opened: <see cref="GetOpenConnectionAsync"/>, unless
+    /// they have a connection of their own (<c>UseDapper(connectionFactory)</c> next to EF Core). The session owns it:
+    /// don't close or dispose it.
+    /// </summary>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>The open connection.</returns>
+    ValueTask<DbConnection> GetOpenReadConnectionAsync(CancellationToken cancellationToken = default) =>
+        GetOpenConnectionAsync(cancellationToken);
 
     /// <summary>
     /// Stages a write, which <see cref="SaveChangesAsync"/> runs, after the writes staged before it, in the save's transaction.

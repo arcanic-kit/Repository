@@ -1,3 +1,4 @@
+using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Arcanic.Repository.Diagnostics;
@@ -119,8 +120,9 @@ public static class ArcanicRepositoryBuilderExtensions
     /// and what <see cref="IUnitOfWork.SaveChangesAsync"/> saves through.
     /// </summary>
     /// <remarks>
-    /// <c>UseEntityFrameworkCore&lt;TDbContext&gt;()</c> and <c>UseDapper(...)</c> call it; call it yourself to plug in
-    /// another data access technology. An application has one session: registering the same one again is harmless.
+    /// <c>UseEntityFrameworkCore&lt;TDbContext&gt;()</c> calls it; call it yourself to plug in another data access
+    /// technology. An application has one session: registering the same one again is harmless. It replaces Dapper's own
+    /// connection (<c>UseDapper(connectionFactory)</c>), which then serves the read repositories only.
     /// </remarks>
     /// <typeparam name="TSession">The session, created once per scope by the container.</typeparam>
     /// <param name="builder">The builder.</param>
@@ -131,7 +133,7 @@ public static class ArcanicRepositoryBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
 
-        return builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped<IDbSession, TSession>());
+        return builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped<TSession, TSession>(), isFallback: false);
     }
 
     /// <summary>
@@ -150,27 +152,33 @@ public static class ArcanicRepositoryBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(factory);
 
-        return builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped<IDbSession>(factory));
+        return builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped(factory), isFallback: false);
     }
 
-    private static IArcanicRepositoryBuilder UseDbSession(this IArcanicRepositoryBuilder builder, Type sessionType, ServiceDescriptor session)
+    /// <summary>
+    /// Registers a session (Dapper's own connection) that the unit of work saves through only when no other session is
+    /// chosen, before or after this call.
+    /// </summary>
+    internal static IArcanicRepositoryBuilder UseFallbackDbSession<TSession>(this IArcanicRepositoryBuilder builder, Func<IServiceProvider, TSession> factory)
+        where TSession : class, IDbSession =>
+        builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped(factory), isFallback: true);
+
+    /// <summary>
+    /// Gives the read repositories a connection of their own, next to a session chosen by another call. A fallback
+    /// session already runs on it.
+    /// </summary>
+    internal static IArcanicRepositoryBuilder UseReadConnection(this IArcanicRepositoryBuilder builder, Type connectionType, Func<IServiceProvider, DbConnection> connectionFactory)
     {
-        var registered = builder.Services
-            .Where(static descriptor => descriptor.ServiceType == typeof(DbSessionRegistration))
-            .Select(static descriptor => descriptor.ImplementationInstance)
-            .OfType<DbSessionRegistration>()
-            .FirstOrDefault();
+        DbSessionRegistration.Of(builder.Services).UseReadConnection(connectionType, connectionFactory);
+        return builder;
+    }
 
-        if (registered is not null)
-        {
-            return registered.SessionType == sessionType
-                ? builder
-                : throw new InvalidOperationException(
-                    $"The unit of work already saves through '{registered.SessionType}', so it can't also use '{sessionType}': an application has one database session. To mix EF Core and Dapper repositories, call UseEntityFrameworkCore<TDbContext>() only: Dapper repositories then run on the DbContext's connection and save with its changes.");
-        }
+    private static IArcanicRepositoryBuilder UseDbSession(this IArcanicRepositoryBuilder builder, Type sessionType, ServiceDescriptor session, bool isFallback)
+    {
+        DbSessionRegistration.Of(builder.Services).UseSession(sessionType, isFallback);
 
-        builder.Services.AddSingleton(new DbSessionRegistration(sessionType));
-        builder.Services.Add(session);
+        // The session is resolved as itself; IDbSession resolves the one the registration chose.
+        builder.Services.TryAdd(session);
         return builder;
     }
 

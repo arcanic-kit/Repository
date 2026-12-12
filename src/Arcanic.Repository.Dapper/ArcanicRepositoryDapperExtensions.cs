@@ -15,8 +15,8 @@ public static class ArcanicRepositoryDapperExtensions
     /// writes are saved with its changes.
     /// </summary>
     /// <remarks>
-    /// For an application on Dapper alone, call <see cref="UseDapper{TConnection}(IArcanicRepositoryBuilder, Func{IServiceProvider, TConnection}, Action{DapperConfiguration}?)"/>
-    /// instead, which makes Dapper the session.
+    /// For a connection of Dapper's own, on Dapper alone or for the read repositories next to EF Core, call
+    /// <see cref="UseDapper{TConnection}(IArcanicRepositoryBuilder, Func{IServiceProvider, TConnection}, Action{DapperConfiguration}?)"/> instead.
     /// </remarks>
     /// <param name="builder">The builder.</param>
     /// <param name="configure">Configures Dapper, such as its type handlers. Optional.</param>
@@ -30,20 +30,29 @@ public static class ArcanicRepositoryDapperExtensions
     }
 
     /// <summary>
-    /// Makes a connection of each scope's own the database session, for an application on Dapper alone:
-    /// <see cref="IUnitOfWork.SaveChangesAsync"/> runs the writes the repositories staged in one transaction.
+    /// Gives the Dapper repositories a connection of their own, created per scope from <paramref name="connectionFactory"/>.
     /// </summary>
     /// <remarks>
-    /// The connection is created on first use and disposed with the scope. Next to Entity Framework Core, call
-    /// <c>UseEntityFrameworkCore&lt;TDbContext&gt;()</c> then <see cref="UseDapper(IArcanicRepositoryBuilder, Action{DapperConfiguration}?)"/>
-    /// instead: Dapper repositories then run on the <c>DbContext</c>'s connection, and their writes are saved with its changes.
+    /// <para>
+    /// On Dapper alone, the connection is the database session: <see cref="IUnitOfWork.SaveChangesAsync"/> runs the
+    /// writes the repositories staged on it, in one transaction.
+    /// </para>
+    /// <para>
+    /// Next to Entity Framework Core (<c>UseEntityFrameworkCore&lt;TDbContext&gt;()</c>, before or after this call), the
+    /// unit of work saves through the <c>DbContext</c>, and the connection serves the read repositories
+    /// (<see cref="DapperReadRepository{TAggregate, TId}"/>) only: they read outside the <c>DbContext</c>'s
+    /// transaction, so they don't see its uncommitted changes. Dapper write repositories keep the <c>DbContext</c>'s
+    /// connection, so their writes commit with its changes. To read on the <c>DbContext</c>'s connection too, call
+    /// <see cref="UseDapper(IArcanicRepositoryBuilder, Action{DapperConfiguration}?)"/> instead.
+    /// </para>
+    /// <para>The connection is created and opened on first use, and disposed with the scope.</para>
     /// </remarks>
     /// <typeparam name="TConnection">The connection type, such as <c>SqlConnection</c> or <c>NpgsqlConnection</c>.</typeparam>
     /// <param name="builder">The builder.</param>
     /// <param name="connectionFactory">Creates the connection of a scope, from the scope's services. The session owns it.</param>
     /// <param name="configure">Configures Dapper, such as its type handlers. Optional.</param>
     /// <returns>The builder.</returns>
-    /// <exception cref="InvalidOperationException">Another session is already registered.</exception>
+    /// <exception cref="InvalidOperationException">Dapper already has a connection of another type.</exception>
     public static IArcanicRepositoryBuilder UseDapper<TConnection>(
         this IArcanicRepositoryBuilder builder,
         Func<IServiceProvider, TConnection> connectionFactory,
@@ -53,7 +62,10 @@ public static class ArcanicRepositoryDapperExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(connectionFactory);
 
-        builder.UseDbSession(services => new DapperDbSession<TConnection>(services, connectionFactory));
+        // The session if no other is chosen, in any order; the read connection next to one.
+        builder
+            .UseReadConnection(typeof(TConnection), connectionFactory)
+            .UseFallbackDbSession(services => new DapperDbSession<TConnection>(services, connectionFactory));
         Configure(configure);
         return builder;
     }

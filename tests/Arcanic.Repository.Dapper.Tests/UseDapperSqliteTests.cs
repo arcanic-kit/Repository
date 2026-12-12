@@ -66,16 +66,6 @@ public sealed class UseDapperSqliteTests : IDisposable
         Assert.True(configured);
     }
 
-    [Fact]
-    public void UseDapperSqlite_NextToEntityFrameworkCore_Throws()
-    {
-        // Arrange
-        var builder = new ServiceCollection().AddArcanicRepository().UseEntityFrameworkCore<StoreDbContext>();
-
-        // Act & Assert
-        Assert.Throws<InvalidOperationException>(() => builder.UseDapperSqlite(_database.ConnectionString));
-    }
-
     [Theory]
     [InlineData(null)]
     [InlineData("")]

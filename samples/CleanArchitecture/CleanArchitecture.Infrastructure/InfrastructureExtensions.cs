@@ -16,9 +16,9 @@ public static class InfrastructureExtensions
             .AddArcanicRepository()
             // The writes go through EF Core (ProductRepository): the unit of work saves through AppDbContext.
             .UseEntityFrameworkCore<AppDbContext>()
-            // The reads go through Dapper (ProductReadRepository), on the AppDbContext's connection, reading values in
-            // EF Core's SQLite formats (a Guid as text). Dapper only, with no DbContext: .UseDapperSqlite(connectionString)
-            .UseDapper(dapper => dapper.AddSqliteTypeHandlers())
+            // The reads go through Dapper (ProductReadRepository), on a SQLite connection of their own, with no DbContext,
+            // reading values in EF Core's SQLite formats (a Guid as text).
+            .UseDapperSqlite(connectionString)
             .AddRepositoriesFromAssemblyContaining<AppDbContext>()
             // A span and a duration metric for every save and built-in read, exported by the host's OpenTelemetry setup (Program.cs).
             .AddTelemetry();

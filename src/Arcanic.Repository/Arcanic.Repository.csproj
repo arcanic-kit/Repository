@@ -19,10 +19,12 @@
   </ItemGroup>
 
   <!-- The telemetry (Diagnostics/RepositoryTelemetry) is internal: tests observe it, and the OpenTelemetry add-on
-       configures it. The add-on depends on exactly this package's version (ExactProjectReferenceVersions). -->
+       configures it; the Dapper package registers its sessions through the internal UseFallbackDbSession and
+       UseReadConnection. Both depend on exactly this package's version (ExactProjectReferenceVersions). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Arcanic.Repository.Tests" />
     <InternalsVisibleTo Include="Arcanic.Repository.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Arcanic.Repository.Dapper" />
     <InternalsVisibleTo Include="Arcanic.Repository.Dapper.Tests" />
     <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry" />
     <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry.Tests" />

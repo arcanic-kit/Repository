@@ -53,6 +53,28 @@ public sealed class SqliteDatabase : IDisposable
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
     }
 
+    // An application on EF Core whose Dapper read repositories have a connection of their own, chosen before or after EF Core.
+    public ServiceProvider BuildMixedProviderWithReadConnection(bool dapperFirst = false)
+    {
+        var services = new ServiceCollection();
+        services.AddDbContext<StoreDbContext>(options => options.UseSqlite(ConnectionString));
+        var builder = services.AddArcanicRepository();
+        if (dapperFirst)
+        {
+            builder.UseDapper(_ => new SqliteConnection(ConnectionString)).UseEntityFrameworkCore<StoreDbContext>();
+        }
+        else
+        {
+            builder.UseEntityFrameworkCore<StoreDbContext>().UseDapper(_ => new SqliteConnection(ConnectionString));
+        }
+
+        builder
+            .AddRepository<NoteRepository>()
+            .AddRepository<CustomerRepository>()
+            .AddRepository<CustomerReadRepository>();
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+    }
+
     public void Execute(string sql)
     {
         using var command = _keepAlive.CreateCommand();

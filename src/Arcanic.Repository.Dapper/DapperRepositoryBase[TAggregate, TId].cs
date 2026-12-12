@@ -19,13 +19,17 @@ public abstract class DapperRepositoryBase<TAggregate, TId>
     where TId : notnull
 {
     private readonly IDbSession? _session;
+    private readonly bool _reads;
     private readonly DbConnection? _connection;
 
-    private protected DapperRepositoryBase(IDbSession session)
+    // A read repository (reads) queries on the session's read connection, which is the unit of work's unless Dapper has
+    // a connection of its own next to EF Core; a write repository always on the unit of work's.
+    private protected DapperRepositoryBase(IDbSession session, bool reads)
     {
         ArgumentNullException.ThrowIfNull(session);
 
         _session = session;
+        _reads = reads;
     }
 
     private protected DapperRepositoryBase(DbConnection connection)
@@ -46,10 +50,10 @@ public abstract class DapperRepositoryBase<TAggregate, TId>
     protected virtual string IdColumn => "Id";
 
     /// <summary>
-    /// Gets the transaction commands must enlist in, if the session has one open: with Entity Framework Core, the
-    /// <c>DbContext</c>'s current transaction.
+    /// Gets the transaction commands must enlist in, if the repository's connection has one open: with Entity Framework
+    /// Core, the <c>DbContext</c>'s current transaction. A read repository on a connection of its own has none.
     /// </summary>
-    protected DbTransaction? Transaction => _session?.CurrentTransaction;
+    protected DbTransaction? Transaction => _session is null ? null : _reads ? _session.ReadTransaction : _session.CurrentTransaction;
 
     /// <summary>
     /// Gets the repository's connection, opened, for queries the helpers don't cover (multi-mapping, multiple results).
@@ -61,7 +65,9 @@ public abstract class DapperRepositoryBase<TAggregate, TId>
     {
         if (_session is not null)
         {
-            return await _session.GetOpenConnectionAsync(cancellationToken).ConfigureAwait(false);
+            return _reads
+                ? await _session.GetOpenReadConnectionAsync(cancellationToken).ConfigureAwait(false)
+                : await _session.GetOpenConnectionAsync(cancellationToken).ConfigureAwait(false);
         }
 
         if (_connection!.State != ConnectionState.Open)

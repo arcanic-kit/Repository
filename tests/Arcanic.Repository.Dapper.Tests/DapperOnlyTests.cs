@@ -186,14 +186,4 @@ public sealed class DapperOnlyTests : IDisposable
         Assert.Equal("Ada", found?.Name);
         Assert.Equal(ConnectionState.Open, replica.State);
     }
-
-    [Fact]
-    public void UseDapper_NextToEntityFrameworkCore_Throws()
-    {
-        // Arrange
-        var builder = new ServiceCollection().AddArcanicRepository<StoreDbContext>();
-
-        // Act & Assert
-        Assert.Throws<InvalidOperationException>(() => builder.UseDapper(_ => new SqliteConnection(_database.ConnectionString)));
-    }
 }

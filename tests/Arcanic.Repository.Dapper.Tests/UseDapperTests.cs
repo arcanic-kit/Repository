@@ -2,6 +2,7 @@ using System.Data;
 using Arcanic.Repository.Dapper.Tests.Data;
 using Dapper;
 using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Arcanic.Repository.Dapper.Tests;
@@ -15,18 +16,20 @@ public sealed class UseDapperTests : IDisposable
     public void Dispose() => _database.Dispose();
 
     [Fact]
-    public void UseDapper_AfterEntityFrameworkCore_KeepsItsSession()
+    public async Task UseDapper_AfterEntityFrameworkCore_ReadsOnTheDbContextsConnection()
     {
         // Arrange
-        var services = new ServiceCollection();
+        await using var provider = _database.BuildMixedProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var session = scope.ServiceProvider.GetRequiredService<IDbSession>();
+        var dbContext = scope.ServiceProvider.GetRequiredService<StoreDbContext>();
 
         // Act
-        services.AddArcanicRepository().UseEntityFrameworkCore<StoreDbContext>().UseDapper();
+        var readConnection = await session.GetOpenReadConnectionAsync(CancellationToken);
 
         // Assert
-        var session = Assert.Single(services, static descriptor => descriptor.ServiceType == typeof(IDbSession));
-        Assert.Equal(ServiceLifetime.Scoped, session.Lifetime);
-        Assert.Contains("EfCoreDbSession", session.ImplementationType!.Name, StringComparison.Ordinal);
+        Assert.Equal(typeof(StoreDbContext), session.ContextType);
+        Assert.Same(dbContext.Database.GetDbConnection(), readConnection);
     }
 
     [Fact]

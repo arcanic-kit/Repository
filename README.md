@@ -235,7 +235,7 @@ services
 
 - Each repository is registered as its own class and as every interface it implements that is, or extends, `IRepository<TAggregate, TId>` or `IReadRepository<TAggregate, TId>`. The interfaces resolve the class, so they share one instance per scope.
 - Registering a repository twice has no effect, and the first repository registered for an interface keeps it.
-- One `IUnitOfWork` is registered per application, and it saves through the technology the builder chooses: `UseEntityFrameworkCore<AppDbContext>()` (from `Arcanic.Repository.EntityFrameworkCore`) or `UseDapper(connectionFactory)` (from `Arcanic.Repository.Dapper`). `AddArcanicRepository<AppDbContext>()` is a shortcut for `AddArcanicRepository().UseEntityFrameworkCore<AppDbContext>()`. Choosing the same session twice has no effect; choosing a different one throws an `InvalidOperationException`. To mix EF Core and Dapper, chain `UseEntityFrameworkCore<AppDbContext>().UseDapper()`: the Dapper repositories share EF Core's connection.
+- One `IUnitOfWork` is registered per application, and it saves through the technology the builder chooses: `UseEntityFrameworkCore<AppDbContext>()` (from `Arcanic.Repository.EntityFrameworkCore`) or `UseDapper(connectionFactory)` (from `Arcanic.Repository.Dapper`). `AddArcanicRepository<AppDbContext>()` is a shortcut for `AddArcanicRepository().UseEntityFrameworkCore<AppDbContext>()`. Choosing the same session twice has no effect; choosing a different one throws an `InvalidOperationException`. To mix EF Core and Dapper, chain `UseEntityFrameworkCore<AppDbContext>()` with `UseDapper(connectionFactory)` (Dapper reads on its own connection) or `UseDapper()` (Dapper shares EF Core's connection): see [Dapper and EF Core together](#dapper-and-ef-core-together).
 
 > ⚠️ Assembly scanning uses reflection, so it isn't trimming or Native AOT safe: the scanning methods carry `[RequiresUnreferencedCode]`. `AddRepository<T>` is annotated for the trimmer.
 
@@ -280,19 +280,31 @@ internal sealed class CustomerRepository(IDbSession session)
 
 ### Dapper and EF Core together
 
-Choose EF Core as the session, then add Dapper next to it, with no connection of its own:
+Choose EF Core as the session, then add Dapper next to it. A common split is Dapper on the read side, for hand-tuned queries, and EF Core on the write side, for change tracking. Dapper either gets a connection of its own, from your connection string, or shares the `DbContext`'s:
 
 ```csharp
+// Dapper on a connection of its own: no DbContext involved in the reads (the sample)
 services
     .AddArcanicRepository()
-    .UseEntityFrameworkCore<AppDbContext>() // the unit of work saves through AppDbContext
-    .UseDapper()                            // the Dapper repositories run on its connection
+    .UseEntityFrameworkCore<AppDbContext>()                         // the unit of work saves through AppDbContext
+    .UseDapper(_ => new NpgsqlConnection(connectionString))         // the Dapper read repositories read on their own connection
+    .AddRepositoriesFromAssemblyContaining<AppDbContext>();
+
+// Dapper on the DbContext's connection
+services
+    .AddArcanicRepository()
+    .UseEntityFrameworkCore<AppDbContext>()
+    .UseDapper()                                                    // the Dapper repositories run on AppDbContext's connection
     .AddRepositoriesFromAssemblyContaining<AppDbContext>();
 ```
 
-A Dapper repository that takes `IDbSession` then runs on the `DbContext`'s connection, inside its current transaction when one is open: it sees what EF Core saved. A common split is Dapper on the read side, for hand-tuned queries, and EF Core on the write side, for change tracking. The [sample](#-sample) does exactly that.
+| | Own connection: `UseDapper(connectionFactory)` | Shared: `UseDapper()` |
+|---|---|---|
+| Dapper read repositories | read on their own connection, created and opened on first use, disposed with the scope | read on the `DbContext`'s connection |
+| Transaction | none: they see what is committed | the `DbContext`'s current one: they also see what it hasn't committed yet |
+| Dapper write repositories | on the `DbContext`'s connection | on the `DbContext`'s connection |
 
-Dapper writes can sit next to EF Core changes too. `SaveChangesAsync` then opens a transaction, saves the EF Core changes, runs the staged Dapper statements, and commits: both, or neither. If you opened a transaction yourself (`Database.BeginTransactionAsync()`), it runs inside yours and leaves the commit to you.
+Either way the unit of work saves through the `DbContext`, and the order of `UseEntityFrameworkCore` and `UseDapper` doesn't matter. Dapper write repositories always run on the `DbContext`'s connection, because that's what lets their writes commit with its changes: `SaveChangesAsync` then opens a transaction, saves the EF Core changes, runs the staged Dapper statements, and commits: both, or neither. If you opened a transaction yourself (`Database.BeginTransactionAsync()`), it runs inside yours and leaves the commit to you.
 
 ### A read repository on its own connection
 
@@ -324,7 +336,13 @@ services.AddArcanicRepository()
     .UseDapperSqlite("Data Source=app.db")
     .AddRepositoriesFromAssemblyContaining<CustomerRepository>();
 
-// Dapper next to EF Core on SQLite (the sample)
+// Dapper next to EF Core on SQLite, reading on its own connection (the sample)
+services.AddArcanicRepository()
+    .UseEntityFrameworkCore<AppDbContext>()
+    .UseDapperSqlite(connectionString)
+    .AddRepositoriesFromAssemblyContaining<AppDbContext>();
+
+// Dapper next to EF Core on SQLite, on the DbContext's connection
 services.AddArcanicRepository()
     .UseEntityFrameworkCore<AppDbContext>()
     .UseDapper(dapper => dapper.AddSqliteTypeHandlers())

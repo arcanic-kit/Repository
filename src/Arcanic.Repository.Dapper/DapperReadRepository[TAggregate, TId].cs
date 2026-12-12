@@ -15,10 +15,11 @@ namespace Arcanic.Repository;
 /// aggregate whole.
 /// </para>
 /// <para>
-/// Built with the scope's <see cref="IDbSession"/>, the repository shares the unit of work's connection: next to
-/// Entity Framework Core, that's the <c>DbContext</c>'s, so it reads in the context's current transaction. Built with
-/// a <see cref="DbConnection"/>, it reads through that connection instead, for example a read replica the application
-/// registers as a keyed service.
+/// Built with the scope's <see cref="IDbSession"/>, the repository reads through the session's read connection. Next
+/// to Entity Framework Core, that's the <c>DbContext</c>'s, so it reads in the context's current transaction, unless
+/// <c>UseDapper(connectionFactory)</c> gives Dapper a connection of its own, which reads outside any transaction. Built
+/// with a <see cref="DbConnection"/>, it reads through that connection instead, for example a read replica the
+/// application registers as a keyed service.
 /// </para>
 /// </remarks>
 /// <typeparam name="TAggregate">The aggregate root.</typeparam>
@@ -29,11 +30,12 @@ public abstract class DapperReadRepository<TAggregate, TId> : DapperRepositoryBa
 {
     /// <summary>
     /// Initializes a new instance of the <see cref="DapperReadRepository{TAggregate, TId}"/> class that reads through the
-    /// unit of work's connection.
+    /// session's read connection: the unit of work's, or, next to EF Core with <c>UseDapper(connectionFactory)</c>, a
+    /// connection of its own.
     /// </summary>
     /// <param name="session">The session of the current scope.</param>
     protected DapperReadRepository(IDbSession session)
-        : base(session)
+        : base(session, reads: true)
     {
     }
 

@@ -30,7 +30,7 @@ public abstract class DapperRepository<TAggregate, TId> : DapperRepositoryBase<T
     /// </summary>
     /// <param name="session">The session of the current scope, which saves the staged commands.</param>
     protected DapperRepository(IDbSession session)
-        : base(session)
+        : base(session, reads: false)
     {
         Session = session;
     }

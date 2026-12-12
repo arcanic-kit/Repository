@@ -1,6 +1,6 @@
 <Project>
 
-  <!-- Add-ons that use internals of Arcanic.Repository.EntityFrameworkCore (InternalsVisibleTo) set ExactProjectReferenceVersions to true:
+  <!-- Add-ons that use internals of Arcanic.Repository (InternalsVisibleTo), the OpenTelemetry and Dapper packages, set ExactProjectReferenceVersions to true:
        their package then depends on exactly the version of the packages it references ([11.0.0], not >= 11.0.0).
        Package validation checks only the public API, and an internal member can change in any release, so a newer
        core with an older add-on could fail at runtime with MissingMethodException. -->

@@ -2,10 +2,12 @@
 
   <PropertyGroup>
     <PackageId>Arcanic.Repository.Dapper</PackageId>
-    <Description>The repository and unit of work patterns on Dapper: base repositories for the write and read sides of aggregate roots, whose writes are staged and saved in one transaction by IUnitOfWork. Runs on its own connection, or next to Entity Framework Core on the DbContext's.</Description>
+    <Description>The repository and unit of work patterns on Dapper: base repositories for the write and read sides of aggregate roots, whose writes are staged and saved in one transaction by IUnitOfWork. Runs on its own connection, or next to Entity Framework Core: on the DbContext's connection, or with a connection of its own for reads.</Description>
     <PackageTags>repository;repository-pattern;unit-of-work;ddd;aggregate-root;dapper;sql;cqrs;clean-architecture;dotnet</PackageTags>
     <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers every package. -->
     <RootNamespace>Arcanic.Repository</RootNamespace>
+    <!-- Uses internals of Arcanic.Repository (the session registration): depend on exactly its version. -->
+    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
   </PropertyGroup>
 
   <ItemGroup>
