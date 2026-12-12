@@ -23,6 +23,7 @@
 - 📚 **A write side and a read side per aggregate**: `IRepository<TAggregate, TId>` for commands (tracked) and `IReadRepository<TAggregate, TId>` for queries (untracked), each extended with the queries the aggregate needs
 - 🧾 **Unit of work**: application services inject `IUnitOfWork` alone, get their repositories from it, and save everything they staged in one transaction
 - 🗄️ **Entity Framework Core**: derive from `EfCoreRepository<TDbContext, TAggregate, TId>` or `EfCoreReadRepository<TDbContext, TAggregate, TId>` and write only your queries
+- 🗃️ **Dapper, alone or with EF Core**: `DapperRepository<TAggregate, TId>` and `DapperReadRepository<TAggregate, TId>`, for example reads on Dapper and writes on EF Core, over one connection and one transaction
 - 🌱 **Safe updates of aggregates**: new child entities with keys your domain generated are inserted, not taken for existing rows
 - 💉 **Dependency injection**: register every repository of an assembly in one call, as its class and each of its repository interfaces
 - 🔭 **OpenTelemetry**: a span and a duration metric for every save and repository query, with one call
@@ -32,15 +33,20 @@
 
 ```bash
 dotnet add package Arcanic.Repository.Abstractions         # in the domain project
-dotnet add package Arcanic.Repository.EntityFrameworkCore  # in the infrastructure project
+dotnet add package Arcanic.Repository.EntityFrameworkCore  # in the infrastructure project, for EF Core
+dotnet add package Arcanic.Repository.Dapper               # in the infrastructure project, for Dapper (alone or with EF Core)
 dotnet add package Arcanic.Repository.OpenTelemetry        # tracing and metrics (optional)
 ```
 
 | Package | What it holds | Depends on |
 |---|---|---|
 | `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IReadRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`) | nothing |
-| `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, `EfCoreReadRepository<TDbContext, TAggregate, TId>`, the EF Core unit of work, registration | the abstractions, `Microsoft.EntityFrameworkCore` |
-| `Arcanic.Repository.OpenTelemetry` | `AddTelemetry()`: tracing and metrics | the EF Core package (same version), `OpenTelemetry.Api.ProviderBuilderExtensions` |
+| `Arcanic.Repository` | registration, the unit of work, `IDbSession` (the unit of work's link to the database) | the abstractions, `Microsoft.Extensions.DependencyInjection.Abstractions` |
+| `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, `EfCoreReadRepository<TDbContext, TAggregate, TId>`, `UseEntityFrameworkCore<TDbContext>()` | `Arcanic.Repository`, `Microsoft.EntityFrameworkCore.Relational` |
+| `Arcanic.Repository.Dapper` | `DapperRepository<TAggregate, TId>`, `DapperReadRepository<TAggregate, TId>`, `UseDapper(...)` | `Arcanic.Repository`, `Dapper` |
+| `Arcanic.Repository.OpenTelemetry` | `AddTelemetry()`: tracing and metrics | `Arcanic.Repository` (same version), `OpenTelemetry.Api.ProviderBuilderExtensions` |
+
+The EF Core and Dapper packages bring `Arcanic.Repository` with them: you never add it yourself.
 
 > 🎯 Targets **.NET 10** and **.NET 11**, with EF Core 10 and 11 respectively.
 >
@@ -172,7 +178,7 @@ public sealed class ListProductsHandler(IUnitOfWork unitOfWork)
 
 ## 🧾 How saving works
 
-A repository never saves. `AddAsync`, `Update` and `Remove` stage changes in the scope's `DbContext`. `IUnitOfWork.SaveChangesAsync` writes them all at once, in one transaction, so one operation can change several aggregates consistently:
+A repository never saves. `AddAsync`, `Update` and `Remove` stage changes in the scope's `DbContext` (or, for a Dapper repository, in the scope's queue of SQL writes). `IUnitOfWork.SaveChangesAsync` writes them all at once, in one transaction, so one operation can change several aggregates consistently:
 
 ```csharp
 var orderRepository = unitOfWork.GetRepository<IOrderRepository>();
@@ -225,9 +231,74 @@ services
 
 - Each repository is registered as its own class and as every interface it implements that is, or extends, `IRepository<TAggregate, TId>` or `IReadRepository<TAggregate, TId>`. The interfaces resolve the class, so they share one instance per scope.
 - Registering a repository twice has no effect, and the first repository registered for an interface keeps it.
-- One `IUnitOfWork` is registered per application, over the `DbContext` of the first `AddArcanicRepository<TDbContext>` call.
+- One `IUnitOfWork` is registered per application, over one session: `AddArcanicRepository<AppDbContext>()` is short for `AddArcanicRepository().UseEntityFrameworkCore<AppDbContext>()`, and a Dapper-only application calls `AddArcanicRepository().UseDapper(...)`. Choosing the same session twice has no effect; choosing a different one throws an `InvalidOperationException`. To mix EF Core and Dapper, choose EF Core: the Dapper repositories share its connection.
 
 > ⚠️ Assembly scanning uses reflection, so it isn't trimming or Native AOT safe: the scanning methods carry `[RequiresUnreferencedCode]`. `AddRepository<T>` is annotated for the trimmer.
+
+## 🗃️ Dapper
+
+`Arcanic.Repository.Dapper` puts repositories on [Dapper](https://github.com/DapperLib/Dapper): your SQL, mapped to your aggregates. Use it alone, or next to EF Core for the queries where you want to write the SQL yourself.
+
+### Dapper only
+
+```csharp
+services
+    .AddArcanicRepository()
+    .UseDapper(_ => new NpgsqlConnection(connectionString)) // one connection per scope, opened on first use, disposed with the scope
+    .AddRepositoriesFromAssemblyContaining<CustomerRepository>();
+```
+
+```csharp
+internal sealed class CustomerReadRepository(IDbSession session)
+    : DapperReadRepository<Customer, Guid>(session), ICustomerReadRepository
+{
+    public Task<IReadOnlyList<Customer>> ListAsync(CancellationToken cancellationToken = default) =>
+        QueryAsync<Customer>("SELECT * FROM Customer ORDER BY Name", cancellationToken: cancellationToken);
+}
+
+internal sealed class CustomerRepository(IDbSession session)
+    : DapperRepository<Customer, Guid>(session), ICustomerRepository
+{
+    public override Task AddAsync(Customer customer, CancellationToken cancellationToken = default)
+    {
+        Stage("INSERT INTO Customer (Id, Name) VALUES (@Id, @Name)", customer);
+        return Task.CompletedTask;
+    }
+
+    public override void Update(Customer customer) =>
+        Stage("UPDATE Customer SET Name = @Name WHERE Id = @Id", customer);
+}
+```
+
+- 📖 **Built in:** `GetByIdAsync` (`SELECT * FROM {TableName} WHERE {IdColumn} = @id`), `ExistsAsync`, `CountAsync`, and `Remove` (a `DELETE` by id). `TableName` defaults to the aggregate's class name and `IdColumn` to `Id`: override them, or the methods, to fit your schema. Everything is virtual.
+- ✍️ **Yours to write:** `AddAsync` and `Update`, since only you know the statements for the root and its children. Write your own queries with `QueryAsync`, `QuerySingleOrDefaultAsync` and `ExecuteScalarAsync`, which run on the session's connection and transaction, or reach Dapper directly through `GetConnectionAsync()` and `Transaction`.
+- 🧾 **Writes are staged, like EF Core's:** `Stage` sends nothing. `IUnitOfWork.SaveChangesAsync` runs the staged statements in order, in one transaction, and returns the rows they changed. If one fails, they're all rolled back. A scope that ends without a save writes nothing.
+
+### Dapper and EF Core together
+
+Keep `AddArcanicRepository<AppDbContext>()`. A Dapper repository that takes `IDbSession` then runs on the `DbContext`'s connection, inside its current transaction when one is open: it sees what EF Core saved. A common split is Dapper on the read side, for hand-tuned queries, and EF Core on the write side, for change tracking. The [sample](#-sample) does exactly that.
+
+Dapper writes can sit next to EF Core changes too. `SaveChangesAsync` then opens a transaction, saves the EF Core changes, runs the staged Dapper statements, and commits: both, or neither. If you opened a transaction yourself (`Database.BeginTransactionAsync()`), it runs inside yours and leaves the commit to you.
+
+### A read repository on its own connection
+
+`DapperReadRepository` also has a `DbConnection` constructor, for a read replica or another database. The application registers the connection, opened on first use and outside any transaction:
+
+```csharp
+services.AddKeyedScoped("replica", (_, _) => new NpgsqlConnection(replicaConnectionString));
+
+internal sealed class ReportReadRepository([FromKeyedServices("replica")] NpgsqlConnection connection)
+    : DapperReadRepository<Order, Guid>(connection), IReportReadRepository
+{
+    // ...
+}
+```
+
+### Good to know
+
+- 🔍 **No change tracking:** what `Update` writes is what its SQL says. Load, change and save the whole aggregate yourself.
+- 🧬 **Types are your database's:** Dapper maps columns through your ADO.NET provider. For example, EF Core stores a `Guid` as `TEXT` in SQLite, which Dapper reads only with a type handler: the sample registers one.
+- ⚠️ **No Native AOT:** Dapper maps rows with runtime code generation, so a Dapper repository isn't trimming or Native AOT safe.
 
 ## 🔭 OpenTelemetry
 
@@ -258,16 +329,16 @@ POST /products
       └─ SaveChanges AppDbContext
 ```
 
-Your repositories need nothing for it: every asynchronous method of a repository derived from `EfCoreRepository` or `EfCoreReadRepository`, the built-in reads and your own queries alike, gets a span named after the method (without its `Async` suffix) and the repository. `ListAsync` of `ProductReadRepository` becomes `List ProductReadRepository`.
+Your repositories need nothing for it: every asynchronous method of a repository (any class implementing `IRepository<TAggregate, TId>` or `IReadRepository<TAggregate, TId>`: EF Core, Dapper or your own), the built-in reads and your own queries alike, gets a span named after the method (without its `Async` suffix) and the repository. `ListAsync` of `ProductReadRepository` becomes `List ProductReadRepository`.
 
 | Span | Attributes |
 |------|------------|
-| `SaveChanges {DbContext}`: `IUnitOfWork.SaveChangesAsync` | `arcanic.repository.db_context.type`, `arcanic.repository.save.entries_written` |
+| `SaveChanges {Context}`: `IUnitOfWork.SaveChangesAsync`, named after the `DbContext` (or, with Dapper only, the connection type) | `arcanic.repository.context.type`, `arcanic.repository.save.entries_written` |
 | `{Operation} {Repository}`: every asynchronous repository method, returning a `Task` or a `ValueTask` | `arcanic.repository.operation`, `arcanic.repository.kind` (`Write` or `Read`), `arcanic.repository.type`, `arcanic.repository.aggregate.type` |
 
-The SQL itself is traced by your database's instrumentation (the sample uses `AddEntityFrameworkCoreInstrumentation()`), whose spans nest under these. `AddAsync`, `Update` and `Remove` only stage changes in memory, so they aren't traced: the save is where the database is reached. When something throws, the span gets an `Error` status, an `error.type` attribute and the exception (type, message and stack trace) as a span event. A cancellation through the operation's own token isn't counted as an error, on the span or in the metrics.
+The SQL itself is traced by your database's instrumentation (the sample uses `AddEntityFrameworkCoreInstrumentation()` for EF Core, and `AddSqlClientInstrumentation()`, Npgsql's `AddNpgsql()` and the like cover Dapper; Microsoft.Data.Sqlite has none, so the sample's Dapper reads show no SQL spans), whose spans nest under these. `AddAsync`, `Update` and `Remove` only stage changes in memory, so they aren't traced: the save is where the database is reached. When something throws, the span gets an `Error` status, an `error.type` attribute and the exception (type, message and stack trace) as a span event. A cancellation through the operation's own token isn't counted as an error, on the span or in the metrics.
 
-How it works: `Arcanic.Repository.OpenTelemetry` ships a source generator. At compile time, it writes a decorator for each repository interface (`IProductReadRepository`, `IRepository<Product, Guid>`, ...) of your repositories, which runs each call inside its span and forwards it to the scope's repository. Resolving the interface returns the decorator. No reflection and no runtime code generation, so it works with trimming and Native AOT. So:
+How it works: `Arcanic.Repository.OpenTelemetry` ships a source generator. At compile time, it writes a decorator for each repository interface (`IProductReadRepository`, `IRepository<Product, Guid>`, ...) of your repositories, which runs each call inside its span and forwards it to the scope's repository. Resolving the interface returns the decorator. No reflection and no runtime code generation, so it works with trimming and Native AOT (Dapper itself doesn't). So:
 
 - 📍 Reference `Arcanic.Repository.OpenTelemetry` in the project that holds the repositories (your infrastructure layer): the generator runs there, and only there.
 - 🔌 Get repositories through their interfaces, by injection or `IUnitOfWork.GetRepository<T>()`. A repository resolved by its class, or one that calls its own methods, skips the decorator, so those calls aren't traced.
@@ -286,7 +357,7 @@ How it works: `Arcanic.Repository.OpenTelemetry` ships a source generator. At co
 
 ## 🧪 Sample
 
-[`samples/CleanArchitecture`](samples/CleanArchitecture) is a Web API with a domain, an application layer on [Arcanic.Mediator](https://github.com/arcanic-kit/Mediator), and an infrastructure layer on SQLite:
+[`samples/CleanArchitecture`](samples/CleanArchitecture) is a Web API with a domain, an application layer on [Arcanic.Mediator](https://github.com/arcanic-kit/Mediator), and an infrastructure layer on SQLite, with the writes on EF Core and the reads on Dapper:
 
 ```bash
 dotnet run --project samples/CleanArchitecture/CleanArchitecture.WebApi

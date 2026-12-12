@@ -1,4 +1,4 @@
-namespace Arcanic.Repository.EntityFrameworkCore.Internal;
+namespace Arcanic.Repository.Internal;
 
 /// <summary>
 /// Messages of the trimming annotations, shown to applications that publish trimmed or with Native AOT.

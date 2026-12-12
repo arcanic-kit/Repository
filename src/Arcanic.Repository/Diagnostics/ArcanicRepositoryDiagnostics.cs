@@ -13,7 +13,7 @@ public static class ArcanicRepositoryDiagnostics
 {
     /// <summary>
     /// The name of the <see cref="System.Diagnostics.ActivitySource"/> that emits a span for every save of the unit of
-    /// work (<c>SaveChanges {DbContext}</c>) and for every asynchronous repository method (<c>List ProductReadRepository</c>
+    /// work (<c>SaveChanges {Context}</c>: the <c>DbContext</c>, or the connection type with Dapper) and for every asynchronous repository method (<c>List ProductReadRepository</c>
     /// for <c>ListAsync</c>). Repository methods are traced by the decorators the source generator of
     /// <c>Arcanic.Repository.OpenTelemetry</c> writes into the project that holds the repositories.
     /// </summary>

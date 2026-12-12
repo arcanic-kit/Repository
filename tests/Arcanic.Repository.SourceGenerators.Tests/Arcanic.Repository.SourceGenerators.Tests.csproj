@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Runs the generator on source text with the compiler API, then compiles its output: the compiled code must have
-       no diagnostics. The test's own dependencies (EF Core, the library) are the references of that compilation. -->
+       no diagnostics. The test's own dependencies (EF Core, Dapper, the libraries) are the references of that compilation. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
   </ItemGroup>
@@ -9,6 +9,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Arcanic.Repository.SourceGenerators\Arcanic.Repository.SourceGenerators.csproj" />
     <ProjectReference Include="..\..\src\Arcanic.Repository.EntityFrameworkCore\Arcanic.Repository.EntityFrameworkCore.csproj" />
+    <ProjectReference Include="..\..\src\Arcanic.Repository.Dapper\Arcanic.Repository.Dapper.csproj" />
   </ItemGroup>
 
 </Project>

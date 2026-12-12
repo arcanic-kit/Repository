@@ -6,8 +6,9 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace Arcanic.Repository.SourceGenerators;
 
 /// <summary>
-/// Writes a tracing decorator for every repository interface of the repositories derived from <c>EfCoreRepository</c>
-/// or <c>EfCoreReadRepository</c> in the project, and registers them when the assembly loads.
+/// Writes a tracing decorator for every repository interface of the repositories in the project (the classes that
+/// implement <c>IRepository&lt;,&gt;</c> or <c>IReadRepository&lt;,&gt;</c>, on Entity Framework Core, Dapper or by hand),
+/// and registers them when the assembly loads.
 /// </summary>
 /// <remarks>
 /// A decorator implements the interface explicitly and forwards every member to the repository. Its asynchronous

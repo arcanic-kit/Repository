@@ -115,6 +115,32 @@ public sealed class OpenTelemetryIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task AddTelemetry_DapperReadRepository_ExportsReadSpansLikeEntityFrameworkCoreOnes()
+    {
+        // Arrange
+        await using var provider = await BuildProviderAsync(static repositories => repositories.AddTelemetry());
+        await PlaceOrderAsync(provider, "SO-2");
+        await PlaceOrderAsync(provider, "SO-1");
+        await using var scope = provider.CreateAsyncScope();
+        var orderReadRepository = scope.ServiceProvider.GetRequiredService<IUnitOfWork>().GetRepository<IOrderDapperReadRepository>();
+
+        // Act
+        var numbers = await orderReadRepository.ListNumbersAsync(CancellationToken);
+        var count = await orderReadRepository.CountAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(["SO-1", "SO-2"], numbers);
+        Assert.Equal(2, count);
+        Assert.IsNotType<OrderDapperReadRepository>(orderReadRepository);
+
+        var span = Assert.Single(_spans, static span => span.DisplayName == "ListNumbers OrderDapperReadRepository");
+        Assert.Equal("Read", span.GetTagItem("arcanic.repository.kind"));
+        Assert.Equal("Arcanic.Repository.OpenTelemetry.Tests.Data.OrderDapperReadRepository", span.GetTagItem("arcanic.repository.type"));
+        Assert.Equal(typeof(Order).FullName, span.GetTagItem("arcanic.repository.aggregate.type"));
+        Assert.Single(_spans, static span => span.DisplayName == "Count OrderDapperReadRepository");
+    }
+
+    [Fact]
     public async Task AddTelemetry_MethodReturningTask_ExportsSpan()
     {
         // Arrange

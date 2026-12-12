@@ -1,7 +1,7 @@
 using Arcanic.Repository.Diagnostics;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Arcanic.Repository.EntityFrameworkCore.Tests;
+namespace Arcanic.Repository.Tests;
 
 // The registry is process-wide, so these tests use types of their own, which no other test resolves.
 public sealed class RepositoryDecoratorsTests

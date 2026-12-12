@@ -30,13 +30,17 @@
     <File Path="src/Directory.Build.props" />
     <File Path="src/Directory.Build.targets" />
     <Project Path="src/Arcanic.Repository.Abstractions/Arcanic.Repository.Abstractions.csproj" />
+    <Project Path="src/Arcanic.Repository/Arcanic.Repository.csproj" />
     <Project Path="src/Arcanic.Repository.EntityFrameworkCore/Arcanic.Repository.EntityFrameworkCore.csproj" />
+    <Project Path="src/Arcanic.Repository.Dapper/Arcanic.Repository.Dapper.csproj" />
     <Project Path="src/Arcanic.Repository.OpenTelemetry/Arcanic.Repository.OpenTelemetry.csproj" />
     <Project Path="src/Arcanic.Repository.SourceGenerators/Arcanic.Repository.SourceGenerators.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <File Path="tests/Directory.Build.props" />
     <Project Path="tests/Arcanic.Repository.Abstractions.Tests/Arcanic.Repository.Abstractions.Tests.csproj" />
+    <Project Path="tests/Arcanic.Repository.Tests/Arcanic.Repository.Tests.csproj" />
+    <Project Path="tests/Arcanic.Repository.Dapper.Tests/Arcanic.Repository.Dapper.Tests.csproj" />
     <Project Path="tests/Arcanic.Repository.EntityFrameworkCore.Tests/Arcanic.Repository.EntityFrameworkCore.Tests.csproj" />
     <Project Path="tests/Arcanic.Repository.OpenTelemetry.Tests/Arcanic.Repository.OpenTelemetry.Tests.csproj" />
     <Project Path="tests/Arcanic.Repository.SourceGenerators.Tests/Arcanic.Repository.SourceGenerators.Tests.csproj" />

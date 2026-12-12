@@ -176,6 +176,92 @@ public sealed class RepositoryDecoratorGeneratorTests
     }
 
     [Fact]
+    public void Generate_DapperRepositories_TracesThemLikeEntityFrameworkCoreOnes()
+    {
+        // Arrange
+        const string Source = Usings + """
+            namespace Ledger;
+
+            public sealed class Account : AggregateRoot<long>
+            {
+            }
+
+            public interface IAccountRepository : IRepository<Account, long>
+            {
+            }
+
+            internal sealed class AccountRepository : DapperRepository<Account, long>, IAccountRepository
+            {
+                public AccountRepository(IDbSession session) : base(session)
+                {
+                }
+
+                public override Task AddAsync(Account aggregate, CancellationToken cancellationToken = default)
+                {
+                    Stage("INSERT INTO Account (Id) VALUES (@Id)", aggregate);
+                    return Task.CompletedTask;
+                }
+
+                public override void Update(Account aggregate)
+                {
+                }
+            }
+
+            public interface IAccountReadRepository : IReadRepository<Account, long>
+            {
+            }
+
+            internal sealed class AccountReadRepository : DapperReadRepository<Account, long>, IAccountReadRepository
+            {
+                public AccountReadRepository(IDbSession session) : base(session)
+                {
+                }
+            }
+
+            """;
+
+        // Act
+        var generated = GenerateAndCompile(Source);
+
+        // Assert
+        Assert.Contains("file sealed class AccountRepositoryIAccountRepositoryTracingDecorator", generated);
+        Assert.Contains("file sealed class AccountReadRepositoryIAccountReadRepositoryTracingDecorator", generated);
+        Assert.Contains("typeof(global::Ledger.AccountRepository), typeof(global::Ledger.Account), false, \"GetByIdAsync\", cancellationToken)", generated);
+        Assert.Contains("typeof(global::Ledger.AccountReadRepository), typeof(global::Ledger.Account), true, \"ExistsAsync\", cancellationToken)", generated);
+        Assert.DoesNotContain("\"AddAsync\"", generated);
+    }
+
+    [Fact]
+    public void Generate_HandWrittenRepository_TracesIt()
+    {
+        // Arrange
+        const string Source = Usings + """
+            namespace Ledger;
+
+            public sealed class Account : AggregateRoot<long>
+            {
+            }
+
+            public sealed class InMemoryAccountReadRepository : IReadRepository<Account, long>
+            {
+                public Task<Account?> GetByIdAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult<Account?>(null);
+
+                public Task<bool> ExistsAsync(long id, CancellationToken cancellationToken = default) => Task.FromResult(false);
+
+                public Task<int> CountAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+            }
+
+            """;
+
+        // Act
+        var generated = GenerateAndCompile(Source);
+
+        // Assert
+        Assert.Contains("file sealed class InMemoryAccountReadRepositoryIReadRepositoryTracingDecorator", generated);
+        Assert.Contains("typeof(global::Ledger.InMemoryAccountReadRepository), typeof(global::Ledger.Account), true, \"CountAsync\", cancellationToken)", generated);
+    }
+
+    [Fact]
     public void Generate_InterfaceWithAStaticAbstractMember_DecoratesOnlyTheOtherInterfaces()
     {
         // Arrange

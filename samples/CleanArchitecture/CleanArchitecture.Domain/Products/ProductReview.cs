@@ -27,4 +27,7 @@ public sealed class ProductReview : Entity<Guid>
 
         return new ProductReview(Guid.NewGuid(), rating, comment.Trim());
     }
+
+    // Rebuilds a stored review, without the rules of Create: see Product.Restore.
+    public static ProductReview Restore(Guid id, int rating, string comment) => new(id, rating, comment);
 }

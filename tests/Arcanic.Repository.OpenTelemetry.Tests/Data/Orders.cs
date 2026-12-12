@@ -80,3 +80,19 @@ internal sealed class OrderReadRepository(OrdersDbContext dbContext)
     public Task<List<TResult>> SelectAsync<TResult>(Expression<Func<Order, TResult>> selector, CancellationToken cancellationToken = default) =>
         Query.Select(selector).ToListAsync(cancellationToken);
 }
+
+public interface IOrderDapperReadRepository : IReadRepository<Order, Guid>
+{
+    Task<IReadOnlyList<string>> ListNumbersAsync(CancellationToken cancellationToken = default);
+}
+
+// A Dapper read repository next to EF Core: it reads through the DbContext's connection.
+internal sealed class OrderDapperReadRepository(IDbSession session)
+    : DapperReadRepository<Order, Guid>(session), IOrderDapperReadRepository
+{
+    // EF Core names the table after the entity, and ORDER is an SQL keyword.
+    protected override string TableName => "\"Order\"";
+
+    public Task<IReadOnlyList<string>> ListNumbersAsync(CancellationToken cancellationToken = default) =>
+        QueryAsync<string>($"SELECT Number FROM {TableName} ORDER BY Number", cancellationToken: cancellationToken);
+}

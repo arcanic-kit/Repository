@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
-namespace Arcanic.Repository.EntityFrameworkCore.Internal;
+namespace Arcanic.Repository.Internal;
 
 /// <summary>
 /// Finds the repository classes of an assembly.

@@ -44,7 +44,7 @@ public sealed class TelemetryTests : IDisposable
         var span = _telemetry.Span("SaveChanges ShopDbContext");
         Assert.Equal(ActivityKind.Internal, span.Kind);
         Assert.Equal(ActivityStatusCode.Unset, span.Status);
-        Assert.Equal(typeof(ShopDbContext).FullName, span.GetTagItem("arcanic.repository.db_context.type"));
+        Assert.Equal(typeof(ShopDbContext).FullName, span.GetTagItem("arcanic.repository.context.type"));
         Assert.Equal(2, span.GetTagItem("arcanic.repository.save.entries_written"));
     }
 
@@ -62,7 +62,7 @@ public sealed class TelemetryTests : IDisposable
         // Assert
         var measurement = Assert.Single(_telemetry.Measurements(ArcanicRepositoryDiagnostics.SaveDurationMetricName));
         Assert.True(measurement.Value >= 0);
-        Assert.Equal(typeof(ShopDbContext).FullName, measurement.Tags["arcanic.repository.db_context.type"]);
+        Assert.Equal(typeof(ShopDbContext).FullName, measurement.Tags["arcanic.repository.context.type"]);
         Assert.False(measurement.Tags.ContainsKey("error.type"));
     }
 

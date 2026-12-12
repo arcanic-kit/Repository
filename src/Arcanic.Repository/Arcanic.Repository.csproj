@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Arcanic.Repository</PackageId>
+    <Description>The core of Arcanic.Repository, whatever the data access technology: the IUnitOfWork, the database session it saves through (IDbSession), dependency injection registration with assembly scanning, and the repositories' telemetry. Arcanic.Repository.EntityFrameworkCore and Arcanic.Repository.Dapper build on it.</Description>
+    <PackageTags>repository;repository-pattern;unit-of-work;ddd;aggregate-root;clean-architecture;dotnet</PackageTags>
+    <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers every package. -->
+    <RootNamespace>Arcanic.Repository</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Only the DI abstractions are needed; the consuming application chooses the container.
+       From .NET 11 they ship in the shared framework, so the package is only referenced for net10.0. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Arcanic.Repository.Abstractions\Arcanic.Repository.Abstractions.csproj" />
+  </ItemGroup>
+
+  <!-- The telemetry (Diagnostics/RepositoryTelemetry) is internal: tests observe it, and the OpenTelemetry add-on
+       configures it. The add-on depends on exactly this package's version (ExactProjectReferenceVersions). -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arcanic.Repository.Tests" />
+    <InternalsVisibleTo Include="Arcanic.Repository.EntityFrameworkCore.Tests" />
+    <InternalsVisibleTo Include="Arcanic.Repository.Dapper.Tests" />
+    <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry" />
+    <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry.Tests" />
+  </ItemGroup>
+
+</Project>

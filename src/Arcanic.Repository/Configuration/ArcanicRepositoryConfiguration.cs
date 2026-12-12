@@ -11,7 +11,7 @@ public class ArcanicRepositoryConfiguration
     /// Gets or sets the lifetime of the registered repositories. Defaults to <see cref="ServiceLifetime.Scoped"/>.
     /// </summary>
     /// <remarks>
-    /// A repository holds the scope's <c>DbContext</c>, so it can't be a <see cref="ServiceLifetime.Singleton"/>.
+    /// A repository holds the scope's session (its <c>DbContext</c> or connection), so it can't be a <see cref="ServiceLifetime.Singleton"/>.
     /// </remarks>
     public ServiceLifetime RepositoryLifetime { get; set; } = ServiceLifetime.Scoped;
 
@@ -35,7 +35,7 @@ public class ArcanicRepositoryConfiguration
         if (RepositoryLifetime == ServiceLifetime.Singleton)
         {
             throw new InvalidOperationException(
-                "Repositories can't be singletons: they hold the scope's DbContext. Set RepositoryLifetime to Scoped or Transient.");
+                "Repositories can't be singletons: they hold the scope's DbContext or connection. Set RepositoryLifetime to Scoped or Transient.");
         }
     }
 }

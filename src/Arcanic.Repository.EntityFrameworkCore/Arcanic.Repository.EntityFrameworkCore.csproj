@@ -2,33 +2,26 @@
 
   <PropertyGroup>
     <PackageId>Arcanic.Repository.EntityFrameworkCore</PackageId>
-    <Description>The repository and unit of work patterns on Entity Framework Core: a base repository for aggregate roots, a DbContext-backed IUnitOfWork, and dependency injection registration with assembly scanning.</Description>
+    <Description>The repository and unit of work patterns on Entity Framework Core: base repositories for the write and read sides of aggregate roots, and the DbContext as the unit of work's session, which Dapper repositories can share.</Description>
     <PackageTags>repository;repository-pattern;unit-of-work;ddd;aggregate-root;entity-framework-core;efcore;clean-architecture;dotnet</PackageTags>
-    <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers the abstractions and this package. -->
+    <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers every package. -->
     <RootNamespace>Arcanic.Repository</RootNamespace>
   </PropertyGroup>
 
-  <!-- EF Core tracks the release line of each target framework (Directory.Packages.props). -->
+  <!-- EF Core tracks the release line of each target framework (Directory.Packages.props). Relational gives the session
+       the context's connection and transaction, which Dapper repositories share. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore" />
-  </ItemGroup>
-
-  <!-- Only the DI abstractions are needed; the consuming application chooses the container.
-       From .NET 11 they ship in the shared framework, so the package is only referenced for net10.0. -->
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" />
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\Arcanic.Repository.Abstractions\Arcanic.Repository.Abstractions.csproj" />
+    <ProjectReference Include="..\Arcanic.Repository\Arcanic.Repository.csproj" />
   </ItemGroup>
 
-  <!-- The telemetry (Diagnostics/RepositoryTelemetry) is internal: tests observe it, and the OpenTelemetry add-on
-       configures it. The add-on depends on exactly this package's version (ExactProjectReferenceVersions). -->
   <ItemGroup>
     <InternalsVisibleTo Include="Arcanic.Repository.EntityFrameworkCore.Tests" />
-    <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry" />
-    <InternalsVisibleTo Include="Arcanic.Repository.OpenTelemetry.Tests" />
+    <InternalsVisibleTo Include="Arcanic.Repository.Dapper.Tests" />
   </ItemGroup>
 
 </Project>

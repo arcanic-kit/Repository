@@ -1,6 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 
-namespace Arcanic.Repository.EntityFrameworkCore.Internal;
+namespace Arcanic.Repository.Internal;
 
 /// <summary>
 /// Finds the interfaces a repository class is registered as.

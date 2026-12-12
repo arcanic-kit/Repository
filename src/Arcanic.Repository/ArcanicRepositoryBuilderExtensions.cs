@@ -1,7 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Arcanic.Repository.Diagnostics;
-using Arcanic.Repository.EntityFrameworkCore.Internal;
+using Arcanic.Repository.Internal;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -107,10 +107,70 @@ public static class ArcanicRepositoryBuilderExtensions
         if (serviceTypes.Length == 0)
         {
             throw new InvalidOperationException(
-                $"'{repositoryType}' implements neither IRepository<TAggregate, TId> nor IReadRepository<TAggregate, TId>. Derive it from EfCoreRepository<TDbContext, TAggregate, TId> or EfCoreReadRepository<TDbContext, TAggregate, TId>.");
+                $"'{repositoryType}' implements neither IRepository<TAggregate, TId> nor IReadRepository<TAggregate, TId>. Derive it from a base repository, such as EfCoreRepository<TDbContext, TAggregate, TId> or DapperReadRepository<TAggregate, TId>.");
         }
 
         Register(builder, repositoryType, serviceTypes);
+        return builder;
+    }
+
+    /// <summary>
+    /// Makes <typeparamref name="TSession"/> the database session of each scope: the connection the repositories share,
+    /// and what <see cref="IUnitOfWork.SaveChangesAsync"/> saves through.
+    /// </summary>
+    /// <remarks>
+    /// <c>UseEntityFrameworkCore&lt;TDbContext&gt;()</c> and <c>UseDapper(...)</c> call it; call it yourself to plug in
+    /// another data access technology. An application has one session: registering the same one again is harmless.
+    /// </remarks>
+    /// <typeparam name="TSession">The session, created once per scope by the container.</typeparam>
+    /// <param name="builder">The builder.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="InvalidOperationException">Another session is already registered.</exception>
+    public static IArcanicRepositoryBuilder UseDbSession<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TSession>(this IArcanicRepositoryBuilder builder)
+        where TSession : class, IDbSession
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+
+        return builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped<IDbSession, TSession>());
+    }
+
+    /// <summary>
+    /// Makes the session <paramref name="factory"/> creates the database session of each scope: the connection the
+    /// repositories share, and what <see cref="IUnitOfWork.SaveChangesAsync"/> saves through.
+    /// </summary>
+    /// <remarks>An application has one session: registering the same session type again is harmless.</remarks>
+    /// <typeparam name="TSession">The session type.</typeparam>
+    /// <param name="builder">The builder.</param>
+    /// <param name="factory">Creates the session of a scope, from the scope's services.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="InvalidOperationException">Another session is already registered.</exception>
+    public static IArcanicRepositoryBuilder UseDbSession<TSession>(this IArcanicRepositoryBuilder builder, Func<IServiceProvider, TSession> factory)
+        where TSession : class, IDbSession
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(factory);
+
+        return builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped<IDbSession>(factory));
+    }
+
+    private static IArcanicRepositoryBuilder UseDbSession(this IArcanicRepositoryBuilder builder, Type sessionType, ServiceDescriptor session)
+    {
+        var registered = builder.Services
+            .Where(static descriptor => descriptor.ServiceType == typeof(DbSessionRegistration))
+            .Select(static descriptor => descriptor.ImplementationInstance)
+            .OfType<DbSessionRegistration>()
+            .FirstOrDefault();
+
+        if (registered is not null)
+        {
+            return registered.SessionType == sessionType
+                ? builder
+                : throw new InvalidOperationException(
+                    $"The unit of work already saves through '{registered.SessionType}', so it can't also use '{sessionType}': an application has one database session. To mix EF Core and Dapper repositories, call UseEntityFrameworkCore<TDbContext>() only: Dapper repositories then run on the DbContext's connection and save with its changes.");
+        }
+
+        builder.Services.AddSingleton(new DbSessionRegistration(sessionType));
+        builder.Services.Add(session);
         return builder;
     }
 

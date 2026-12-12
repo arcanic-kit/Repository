@@ -32,7 +32,7 @@ internal static class RepositoryTelemetry
     internal const string RepositoryKindTag = "arcanic.repository.kind";
     internal const string RepositoryTypeTag = "arcanic.repository.type";
     internal const string AggregateTypeTag = "arcanic.repository.aggregate.type";
-    internal const string DbContextTypeTag = "arcanic.repository.db_context.type";
+    internal const string ContextTypeTag = "arcanic.repository.context.type";
     internal const string EntriesWrittenTag = "arcanic.repository.save.entries_written";
     internal const string ErrorTypeTag = "error.type";
 
@@ -157,16 +157,16 @@ internal static class RepositoryTelemetry
     }
 
     /// <summary>
-    /// Runs a unit of work save inside its <c>SaveChanges {DbContext}</c> span, tagged with the number of entries
+    /// Runs a unit of work save inside its <c>SaveChanges {Context}</c> span, tagged with the number of entries
     /// written, and records its duration.
     /// </summary>
-    /// <param name="dbContextType">The context that saves.</param>
+    /// <param name="contextType">The type that names the save: the <c>DbContext</c>, or the connection type with Dapper.</param>
     /// <param name="save">The save.</param>
     /// <param name="cancellationToken">The token the save runs with. A cancellation through it is not an error.</param>
-    internal static async Task<int> TraceSaveAsync(Type dbContextType, Func<Task<int>> save, CancellationToken cancellationToken)
+    internal static async Task<int> TraceSaveAsync(Type contextType, Func<Task<int>> save, CancellationToken cancellationToken)
     {
         var startTimestamp = Stopwatch.GetTimestamp();
-        using var activity = StartSave(dbContextType);
+        using var activity = StartSave(contextType);
 
         try
         {
@@ -177,18 +177,18 @@ internal static class RepositoryTelemetry
                 activity.SetTag(EntriesWrittenTag, written);
             }
 
-            RecordSaveDuration(dbContextType, startTimestamp, exception: null);
+            RecordSaveDuration(contextType, startTimestamp, exception: null);
             return written;
         }
         catch (Exception exception) when (IsCancellation(exception, cancellationToken))
         {
-            RecordSaveDuration(dbContextType, startTimestamp, exception: null);
+            RecordSaveDuration(contextType, startTimestamp, exception: null);
             throw;
         }
         catch (Exception exception)
         {
             RecordException(activity, exception);
-            RecordSaveDuration(dbContextType, startTimestamp, exception);
+            RecordSaveDuration(contextType, startTimestamp, exception);
             throw;
         }
     }
@@ -289,14 +289,14 @@ internal static class RepositoryTelemetry
         return activity;
     }
 
-    private static Activity? StartSave(Type dbContextType)
+    private static Activity? StartSave(Type contextType)
     {
-        var name = SaveSpanNames.GetOrAdd(dbContextType, static type => "SaveChanges " + TypeNames.GetDisplayName(type));
+        var name = SaveSpanNames.GetOrAdd(contextType, static type => "SaveChanges " + TypeNames.GetDisplayName(type));
         var activity = ActivitySource.StartActivity(name, ActivityKind.Internal);
 
         if (activity is { IsAllDataRequested: true })
         {
-            activity.SetTag(DbContextTypeTag, TypeNames.GetFullName(dbContextType));
+            activity.SetTag(ContextTypeTag, TypeNames.GetFullName(contextType));
         }
 
         return activity;
@@ -331,14 +331,14 @@ internal static class RepositoryTelemetry
         OperationDuration.Record(Stopwatch.GetElapsedTime(startTimestamp).TotalSeconds, tags);
     }
 
-    private static void RecordSaveDuration(Type dbContextType, long startTimestamp, Exception? exception)
+    private static void RecordSaveDuration(Type contextType, long startTimestamp, Exception? exception)
     {
         if (!SaveDuration.Enabled)
         {
             return;
         }
 
-        var tags = new TagList { { DbContextTypeTag, TypeNames.GetFullName(dbContextType) } };
+        var tags = new TagList { { ContextTypeTag, TypeNames.GetFullName(contextType) } };
 
         if (exception is not null)
         {

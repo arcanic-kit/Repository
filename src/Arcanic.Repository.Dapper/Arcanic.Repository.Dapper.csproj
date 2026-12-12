@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Arcanic.Repository.Dapper</PackageId>
+    <Description>The repository and unit of work patterns on Dapper: base repositories for the write and read sides of aggregate roots, whose writes are staged and saved in one transaction by IUnitOfWork. Runs on its own connection, or next to Entity Framework Core on the DbContext's.</Description>
+    <PackageTags>repository;repository-pattern;unit-of-work;ddd;aggregate-root;dapper;sql;cqrs;clean-architecture;dotnet</PackageTags>
+    <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers every package. -->
+    <RootNamespace>Arcanic.Repository</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Dapper" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Arcanic.Repository\Arcanic.Repository.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Arcanic.Repository.Dapper.Tests" />
+  </ItemGroup>
+
+</Project>

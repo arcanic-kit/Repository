@@ -10,7 +10,7 @@ This directory contains GitHub Actions workflows for the Arcanic.Repository proj
 - Pull requests to the `main` branch
 
 **What it does:**
-- Builds the solution and runs the tests against .NET 10 and 11 (the abstractions, the EF Core package on SQLite in memory, the OpenTelemetry add-on against the OpenTelemetry SDK, and the source generator through the compiler API). The build enforces the code style of `.editorconfig` and, in the libraries, the trimming and AOT analyzers
+- Builds the solution and runs the tests against .NET 10 and 11 (the abstractions, the core package with a fake session, the EF Core and Dapper packages on SQLite in memory, alone and mixed, the OpenTelemetry add-on against the OpenTelemetry SDK, and the source generator through the compiler API). The build enforces the code style of `.editorconfig` and, in the libraries, the trimming and AOT analyzers
 - Runs all tests with code coverage collection (coverlet.MTP, Cobertura output), uploaded as the `test-results` artifact
 - Validates package creation
 - Uses the `Arcanic.Repository.slnx` solution file
@@ -58,4 +58,7 @@ git push origin v11.0.0
 ## Packages
 
 - `Arcanic.Repository.Abstractions`
+- `Arcanic.Repository`
 - `Arcanic.Repository.EntityFrameworkCore`
+- `Arcanic.Repository.Dapper`
+- `Arcanic.Repository.OpenTelemetry`

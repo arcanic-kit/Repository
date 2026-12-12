@@ -32,6 +32,14 @@ public sealed class Product : AggregateRoot<Guid>
         return new Product(Guid.NewGuid(), name.Trim(), price);
     }
 
+    // Rebuilds a stored product, without the rules of Create: for a repository that maps rows itself, such as the Dapper read side.
+    public static Product Restore(Guid id, string name, decimal price, IEnumerable<ProductReview> reviews)
+    {
+        var product = new Product(id, name, price);
+        product._reviews.AddRange(reviews);
+        return product;
+    }
+
     public void ChangePrice(decimal price)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(price);

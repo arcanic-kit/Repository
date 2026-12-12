@@ -18,8 +18,9 @@ internal static class RepositoryModelFactory
 
     /// <summary>
     /// The model of <paramref name="type"/>, or <see langword="null"/> when it's not a repository the generator can
-    /// decorate: a class derived from <c>EfCoreRepository</c> or <c>EfCoreReadRepository</c> that is concrete,
-    /// non-generic and accessible from the rest of its assembly.
+    /// decorate: a concrete, non-generic class, accessible from the rest of its assembly, that implements a closed
+    /// <c>IRepository&lt;,&gt;</c> or <c>IReadRepository&lt;,&gt;</c>. The same rule as the runtime scanner, so it covers
+    /// the Entity Framework Core and Dapper base repositories, and hand-written ones.
     /// </summary>
     public static RepositoryModel? Create(INamedTypeSymbol? type, Compilation compilation, CancellationToken cancellationToken)
     {
@@ -30,18 +31,20 @@ internal static class RepositoryModelFactory
             return null;
         }
 
-        var baseRepository = FindBaseRepository(type);
+        var repositories = type.AllInterfaces.Where(IsRepositoryInterface).ToArray();
 
-        if (baseRepository is null)
+        // The write side names the kind and the aggregate when a class implements both.
+        var primary = repositories.FirstOrDefault(static repository => repository.Name == "IRepository") ?? repositories.FirstOrDefault();
+
+        if (primary is null)
         {
             return null;
         }
 
-        var repositories = type.AllInterfaces.Where(IsRepositoryInterface).ToArray();
         var repository = new RepositoryContext(
             type.ToDisplayString(TypeFormat),
-            baseRepository.TypeArguments[1].ToDisplayString(TypeFormat),
-            IsRead: baseRepository.Name == "EfCoreReadRepository");
+            primary.TypeArguments[0].ToDisplayString(TypeFormat),
+            IsRead: primary.Name == "IReadRepository");
         var decorators = new List<DecoratorModel>();
 
         foreach (var candidate in type.AllInterfaces)
@@ -80,19 +83,6 @@ internal static class RepositoryModelFactory
         }
 
         return false;
-    }
-
-    private static INamedTypeSymbol? FindBaseRepository(INamedTypeSymbol type)
-    {
-        for (var current = type.BaseType; current is not null; current = current.BaseType)
-        {
-            if (current is { Name: "EfCoreRepository" or "EfCoreReadRepository", Arity: 3 } && IsInArcanicRepository(current))
-            {
-                return current;
-            }
-        }
-
-        return null;
     }
 
     private static bool IsRepositoryInterface(INamedTypeSymbol type) =>

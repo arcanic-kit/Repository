@@ -1,16 +1,68 @@
+using System.Globalization;
 using Arcanic.Repository;
 using CleanArchitecture.Domain.Products;
-using Microsoft.EntityFrameworkCore;
 
 namespace CleanArchitecture.Infrastructure.Persistence.Repositories;
 
-// GetByIdAsync, ExistsAsync and CountAsync come from EfCoreReadRepository. Every query starts from Query, which tracks nothing.
-internal sealed class ProductReadRepository(AppDbContext dbContext)
-    : EfCoreReadRepository<AppDbContext, Product, Guid>(dbContext), IProductReadRepository
+// The read side on Dapper, the write side (ProductRepository) on EF Core. Through IDbSession, the queries run on the
+// AppDbContext's connection, in its transaction when one is open. ExistsAsync and CountAsync come from DapperReadRepository.
+internal sealed class ProductReadRepository(IDbSession session)
+    : DapperReadRepository<Product, Guid>(session), IProductReadRepository
 {
-    public Task<Product?> GetWithReviewsAsync(Guid id, CancellationToken cancellationToken = default) =>
-        Query.Include(product => product.Reviews).FirstOrDefaultAsync(product => product.Id == id, cancellationToken);
+    private const string SelectProducts = "SELECT Id, Name, Price FROM Product";
+    private const string SelectReviews = "SELECT Id, ProductId, Rating, Comment FROM ProductReview";
 
-    public async Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken = default) =>
-        await Query.Include(product => product.Reviews).OrderBy(product => product.Name).ToListAsync(cancellationToken);
+    public override async Task<Product?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var product = await QuerySingleOrDefaultAsync<ProductRow>($"{SelectProducts} WHERE Id = @id", new { id }, cancellationToken);
+        return product?.ToProduct([]);
+    }
+
+    public async Task<Product?> GetWithReviewsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var product = await QuerySingleOrDefaultAsync<ProductRow>($"{SelectProducts} WHERE Id = @id", new { id }, cancellationToken);
+        if (product is null)
+        {
+            return null;
+        }
+
+        var reviews = await QueryAsync<ReviewRow>($"{SelectReviews} WHERE ProductId = @id", new { id }, cancellationToken);
+        return product.ToProduct(reviews);
+    }
+
+    public async Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken = default)
+    {
+        var products = await QueryAsync<ProductRow>($"{SelectProducts} ORDER BY Name", cancellationToken: cancellationToken);
+        var reviews = (await QueryAsync<ReviewRow>(SelectReviews, cancellationToken: cancellationToken)).ToLookup(review => review.ProductId);
+
+        return products.Select(product => product.ToProduct(reviews[product.Id])).ToList();
+    }
+
+    // The rows as stored: Price is TEXT, written by EF Core with the invariant culture.
+    private sealed class ProductRow
+    {
+        public Guid Id { get; init; }
+
+        public string Name { get; init; } = string.Empty;
+
+        public string Price { get; init; } = string.Empty;
+
+        public Product ToProduct(IEnumerable<ReviewRow> reviews) =>
+            Product.Restore(
+                Id,
+                Name,
+                decimal.Parse(Price, CultureInfo.InvariantCulture),
+                reviews.Select(static review => ProductReview.Restore(review.Id, review.Rating, review.Comment)));
+    }
+
+    private sealed class ReviewRow
+    {
+        public Guid Id { get; init; }
+
+        public Guid ProductId { get; init; }
+
+        public int Rating { get; init; }
+
+        public string Comment { get; init; } = string.Empty;
+    }
 }
