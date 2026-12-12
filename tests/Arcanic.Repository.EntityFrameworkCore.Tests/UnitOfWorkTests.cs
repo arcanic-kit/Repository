@@ -1,3 +1,4 @@
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.EntityFrameworkCore.Tests.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;

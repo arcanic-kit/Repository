@@ -6,7 +6,7 @@
     <PackageTags>repository;repository-pattern;unit-of-work;ddd;aggregate-root;entity;clean-architecture;abstractions;dotnet</PackageTags>
     <!-- Public types use the same namespace as the implementation packages, so consumers only need one using,
          whichever package defines a type. -->
-    <RootNamespace>Arcanic.Repository</RootNamespace>
+    <RootNamespace>Arcanic.Repository.Abstractions</RootNamespace>
   </PropertyGroup>
 
 </Project>

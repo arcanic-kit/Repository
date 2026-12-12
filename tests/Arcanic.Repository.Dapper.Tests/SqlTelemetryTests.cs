@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Dapper.Tests.Data;
 using Arcanic.Repository.Diagnostics;
 using Arcanic.Repository.TestSupport;

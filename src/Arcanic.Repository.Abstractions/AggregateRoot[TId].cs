@@ -1,4 +1,4 @@
-namespace Arcanic.Repository;
+namespace Arcanic.Repository.Abstractions;
 
 /// <summary>
 /// The root of an aggregate: the only entity of the aggregate loaded and saved through a repository. The entities it

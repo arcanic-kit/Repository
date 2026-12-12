@@ -1,4 +1,4 @@
-namespace Arcanic.Repository;
+namespace Arcanic.Repository.Abstractions;
 
 /// <summary>
 /// An object with an identity: two entities are the same when they're of the same type and have the same <see cref="Id"/>.

@@ -1,3 +1,4 @@
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Tests.Data;
 using Microsoft.Extensions.DependencyInjection;
 

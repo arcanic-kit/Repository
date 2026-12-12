@@ -1,4 +1,5 @@
 using System.Data;
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Dapper.Tests.Data;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.DependencyInjection;

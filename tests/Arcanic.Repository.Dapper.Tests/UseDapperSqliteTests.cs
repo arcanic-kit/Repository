@@ -1,3 +1,4 @@
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Dapper.Tests.Data;
 using Dapper;
 using Microsoft.Data.Sqlite;

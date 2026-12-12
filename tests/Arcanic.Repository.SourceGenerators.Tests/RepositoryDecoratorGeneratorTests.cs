@@ -12,6 +12,7 @@ public sealed class RepositoryDecoratorGeneratorTests
         using System.Threading;
         using System.Threading.Tasks;
         using Arcanic.Repository;
+        using Arcanic.Repository.Abstractions;
         using Microsoft.EntityFrameworkCore;
 
         """;
@@ -74,9 +75,9 @@ public sealed class RepositoryDecoratorGeneratorTests
         // Assert
         Assert.Contains("[global::System.Runtime.CompilerServices.ModuleInitializer]", generated);
         Assert.Contains("file sealed class ProductRepositoryIProductRepositoryTracingDecorator : global::Shop.IProductRepository", generated);
-        Assert.Contains("file sealed class ProductRepositoryIRepositoryTracingDecorator : global::Arcanic.Repository.IRepository<global::Shop.Product, global::System.Guid>", generated);
+        Assert.Contains("file sealed class ProductRepositoryIRepositoryTracingDecorator : global::Arcanic.Repository.Abstractions.IRepository<global::Shop.Product, global::System.Guid>", generated);
         Assert.Contains("file sealed class ProductReadRepositoryIProductReadRepositoryTracingDecorator : global::Shop.IProductReadRepository", generated);
-        Assert.Contains("file sealed class ProductReadRepositoryIReadRepositoryTracingDecorator : global::Arcanic.Repository.IReadRepository<global::Shop.Product, global::System.Guid>", generated);
+        Assert.Contains("file sealed class ProductReadRepositoryIReadRepositoryTracingDecorator : global::Arcanic.Repository.Abstractions.IReadRepository<global::Shop.Product, global::System.Guid>", generated);
         Assert.Equal(4, Occurrences(generated, "RepositoryInstrumentation.RegisterDecorator("));
     }
 

@@ -54,14 +54,14 @@ The EF Core and Dapper packages bring `Arcanic.Repository` with them: you never 
 >
 > 🔢 The major version follows .NET: **11.x** supports .NET 10 and 11.
 
-Every public type is in the `Arcanic.Repository` namespace, so one `using Arcanic.Repository;` covers all the packages.
+The domain types (`Entity`, `AggregateRoot`, `IRepository`, `IReadRepository` and `IUnitOfWork`) are in the `Arcanic.Repository.Abstractions` namespace, so the domain needs only `using Arcanic.Repository.Abstractions;`. Every other public type is in `Arcanic.Repository`, so one `using Arcanic.Repository;` covers the other packages.
 
 ## 🚀 Quick start
 
 ### 1️⃣ Model the aggregate (domain)
 
 ```csharp
-using Arcanic.Repository;
+using Arcanic.Repository.Abstractions;
 
 public sealed class Product : AggregateRoot<Guid>
 {

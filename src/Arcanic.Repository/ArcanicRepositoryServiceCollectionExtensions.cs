@@ -1,3 +1,4 @@
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Configuration;
 using Arcanic.Repository.Internal;
 using Microsoft.Extensions.DependencyInjection;

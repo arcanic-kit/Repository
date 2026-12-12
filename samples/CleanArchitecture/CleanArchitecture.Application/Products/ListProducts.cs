@@ -1,6 +1,6 @@
 using Arcanic.Mediator.Query.Abstractions;
 using Arcanic.Mediator.Query.Abstractions.Handler;
-using Arcanic.Repository;
+using Arcanic.Repository.Abstractions;
 using CleanArchitecture.Domain.Products;
 
 namespace CleanArchitecture.Application.Products;

@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Configuration;
 using Arcanic.Repository.Dapper.Internal;
 

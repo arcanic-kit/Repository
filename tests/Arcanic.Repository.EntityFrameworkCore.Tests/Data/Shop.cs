@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Arcanic.Repository.Abstractions;
+using Microsoft.EntityFrameworkCore;
 
 namespace Arcanic.Repository.EntityFrameworkCore.Tests.Data;
 

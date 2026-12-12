@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Linq.Expressions;
+using Arcanic.Repository.Abstractions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Arcanic.Repository.OpenTelemetry.Tests.Data;

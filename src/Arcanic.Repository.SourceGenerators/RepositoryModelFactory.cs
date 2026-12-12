@@ -89,7 +89,7 @@ internal static class RepositoryModelFactory
         type is { Name: "IRepository" or "IReadRepository", Arity: 2 } && IsInArcanicRepository(type);
 
     private static bool IsInArcanicRepository(INamedTypeSymbol type) =>
-        type.ContainingNamespace is { Name: "Repository", ContainingNamespace: { Name: "Arcanic", ContainingNamespace.IsGlobalNamespace: true } };
+        type.ContainingNamespace is { Name: "Abstractions", ContainingNamespace: { Name: "Repository", ContainingNamespace: { Name: "Arcanic", ContainingNamespace.IsGlobalNamespace: true } } };
 
     /// <summary>
     /// Explicit implementations of every abstract member of <paramref name="decorated"/> and the interfaces it extends,

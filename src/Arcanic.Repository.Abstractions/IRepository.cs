@@ -1,4 +1,4 @@
-namespace Arcanic.Repository;
+namespace Arcanic.Repository.Abstractions;
 
 /// <summary>
 /// Marks a repository. Implemented through <see cref="IRepository{TAggregate, TId}"/> or

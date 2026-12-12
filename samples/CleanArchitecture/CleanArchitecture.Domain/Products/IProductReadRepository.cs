@@ -1,4 +1,4 @@
-using Arcanic.Repository;
+using Arcanic.Repository.Abstractions;
 
 namespace CleanArchitecture.Domain.Products;
 

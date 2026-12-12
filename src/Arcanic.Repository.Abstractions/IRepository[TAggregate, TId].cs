@@ -1,4 +1,4 @@
-namespace Arcanic.Repository;
+namespace Arcanic.Repository.Abstractions;
 
 /// <summary>
 /// Loads and stages changes to one kind of aggregate root, for commands; only roots have a repository.

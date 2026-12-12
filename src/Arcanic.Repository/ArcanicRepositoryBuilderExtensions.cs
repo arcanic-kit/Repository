@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Diagnostics;
 using Arcanic.Repository.Internal;
 using Microsoft.Extensions.DependencyInjection;

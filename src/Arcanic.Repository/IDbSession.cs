@@ -1,4 +1,5 @@
 using System.Data.Common;
+using Arcanic.Repository.Abstractions;
 
 namespace Arcanic.Repository;
 

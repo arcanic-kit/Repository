@@ -1,4 +1,4 @@
-namespace Arcanic.Repository;
+namespace Arcanic.Repository.Abstractions;
 
 /// <summary>
 /// The repositories of the current scope, and the commit of the changes staged through them, all at once.

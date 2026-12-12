@@ -1,4 +1,4 @@
-namespace Arcanic.Repository;
+namespace Arcanic.Repository.Abstractions;
 
 /// <summary>
 /// Reads one kind of aggregate root, for queries: what it returns is untracked, so changing it saves nothing.

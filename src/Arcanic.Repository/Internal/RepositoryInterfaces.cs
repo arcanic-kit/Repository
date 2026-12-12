@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using Arcanic.Repository.Abstractions;
 
 namespace Arcanic.Repository.Internal;
 

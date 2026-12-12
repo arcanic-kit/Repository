@@ -1,3 +1,4 @@
+using Arcanic.Repository.Abstractions;
 using Arcanic.Repository.Configuration;
 using Arcanic.Repository.EntityFrameworkCore.Internal;
 using Microsoft.EntityFrameworkCore;
