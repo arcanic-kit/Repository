@@ -14,8 +14,8 @@ public static class ArcanicRepositoryDiagnostics
     /// <summary>
     /// The name of the <see cref="System.Diagnostics.ActivitySource"/> that emits a span for every save of the unit of
     /// work (<c>SaveChanges {DbContext}</c>) and for every asynchronous repository method (<c>List ProductReadRepository</c>
-    /// for <c>ListAsync</c>). Without <c>AddTelemetry()</c>, only the built-in reads (<c>GetById</c>, <c>Exists</c>,
-    /// <c>Count</c>) of the repository methods are traced.
+    /// for <c>ListAsync</c>). Repository methods are traced by the decorators the source generator of
+    /// <c>Arcanic.Repository.OpenTelemetry</c> writes into the project that holds the repositories.
     /// </summary>
     public const string ActivitySourceName = "Arcanic.Repository";
 
@@ -26,7 +26,7 @@ public static class ArcanicRepositoryDiagnostics
 
     /// <summary>
     /// The name of the histogram recording the duration, in seconds, of every repository operation: the asynchronous
-    /// methods of a repository, or only its built-in reads without <c>AddTelemetry()</c>.
+    /// methods of a repository, traced by the decorators the source generator of <c>Arcanic.Repository.OpenTelemetry</c> writes.
     /// </summary>
     public const string OperationDurationMetricName = "arcanic.repository.operation.duration";
 

@@ -191,7 +191,42 @@ public sealed class OpenTelemetryIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task AddTelemetry_RepositoryInterfaces_ResolveATracingProxyOfTheScopesRepository()
+    public async Task AddTelemetry_MethodReturningValueTask_ExportsSpan()
+    {
+        // Arrange
+        await using var provider = await BuildProviderAsync(static repositories => repositories.AddTelemetry());
+        await PlaceOrderAsync(provider, "SO-1");
+        await using var scope = provider.CreateAsyncScope();
+        var orderReadRepository = scope.ServiceProvider.GetRequiredService<IOrderReadRepository>();
+
+        // Act
+        var count = await orderReadRepository.CountWithPrefixAsync("SO-", CancellationToken);
+
+        // Assert
+        Assert.Equal(1, count);
+        var span = Assert.Single(_spans, static span => span.DisplayName == "CountWithPrefix OrderReadRepository");
+        Assert.Equal("Read", span.GetTagItem("arcanic.repository.kind"));
+    }
+
+    [Fact]
+    public async Task AddTelemetry_GenericMethod_ExportsSpan()
+    {
+        // Arrange
+        await using var provider = await BuildProviderAsync(static repositories => repositories.AddTelemetry());
+        await PlaceOrderAsync(provider, "SO-1");
+        await using var scope = provider.CreateAsyncScope();
+        var orderReadRepository = scope.ServiceProvider.GetRequiredService<IOrderReadRepository>();
+
+        // Act
+        var numbers = await orderReadRepository.SelectAsync(static order => order.Number, CancellationToken);
+
+        // Assert
+        Assert.Equal(["SO-1"], numbers);
+        Assert.Single(_spans, static span => span.DisplayName == "Select OrderReadRepository");
+    }
+
+    [Fact]
+    public async Task AddTelemetry_RepositoryInterfaces_ResolveTheGeneratedDecoratorOfTheScopesRepository()
     {
         // Arrange
         await using var provider = await BuildProviderAsync(static repositories => repositories.AddTelemetry());
@@ -208,7 +243,7 @@ public sealed class OpenTelemetryIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task AddTelemetry_SynchronousMethodsThroughTheProxy_ReachTheRepositoryUntraced()
+    public async Task AddTelemetry_SynchronousMethodsThroughTheDecorator_ReachTheRepositoryUntraced()
     {
         // Arrange
         await using var provider = await BuildProviderAsync(static repositories => repositories.AddTelemetry());
@@ -229,17 +264,21 @@ public sealed class OpenTelemetryIntegrationTests : IDisposable
     }
 
     [Fact]
-    public async Task WithoutAddTelemetry_RepositoryInterfaces_ResolveTheRepository()
+    public async Task WithoutAddTelemetry_TheDecoratorForwardsCallsUntraced()
     {
-        // Arrange
+        // Arrange: the decorators are generated at compile time, so they're there with or without AddTelemetry.
         await using var provider = await BuildProviderAsync(static _ => { });
+        await PlaceOrderAsync(provider, "SO-1");
         await using var scope = provider.CreateAsyncScope();
 
         // Act
         var orderRepository = scope.ServiceProvider.GetRequiredService<IOrderRepository>();
+        var order = await orderRepository.GetByNumberAsync("SO-1", CancellationToken);
 
         // Assert
-        Assert.IsType<OrderRepository>(orderRepository);
+        Assert.IsNotType<OrderRepository>(orderRepository);
+        Assert.Equal("SO-1", order.Number);
+        Assert.Empty(RepositorySpanNames());
     }
 
     [Fact]

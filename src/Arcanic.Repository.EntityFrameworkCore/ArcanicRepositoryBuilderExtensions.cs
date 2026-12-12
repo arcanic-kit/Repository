@@ -122,11 +122,13 @@ public static class ArcanicRepositoryBuilderExtensions
         var lifetime = builder.Configuration.RepositoryLifetime;
 
         builder.Services.TryAdd(ServiceDescriptor.Describe(repositoryType, repositoryType, lifetime));
+        RepositoryDecorators.EnsureRegistered(repositoryType);
 
         foreach (var serviceType in serviceTypes)
         {
-            // The interfaces resolve the class, so they share its instance; Arcanic.Repository.OpenTelemetry wraps it.
-            builder.Services.TryAdd(ServiceDescriptor.Describe(serviceType, provider => RepositoryDecorator.Resolve(provider, serviceType, repositoryType), lifetime));
+            // The interfaces resolve the class, so they share its instance. With Arcanic.Repository.OpenTelemetry, its
+            // source generator registers a tracing decorator for each of them.
+            builder.Services.TryAdd(ServiceDescriptor.Describe(serviceType, provider => RepositoryDecorators.Resolve(provider, serviceType, repositoryType), lifetime));
         }
     }
 }

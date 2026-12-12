@@ -12,7 +12,8 @@ namespace Arcanic.Repository.Diagnostics;
 /// <para>
 /// Both are static: one source and one meter for the process. Callers check <see cref="IsOperationEnabled"/> or
 /// <see cref="IsSaveEnabled"/> before doing any instrumentation work, and reach the traced path through a separate
-/// method, so a call costs nothing extra when nobody listens.
+/// method, so a call costs nothing extra when nobody listens. The decorators the source generator writes reach the
+/// operation members through the public <see cref="RepositoryInstrumentation"/>.
 /// </para>
 /// <para>
 /// <c>Arcanic.Repository.OpenTelemetry</c> uses these members and depends on the exact version of this package it was
@@ -92,28 +93,6 @@ internal static class RepositoryTelemetry
     /// </summary>
     internal static bool IsSaveEnabled => ActivitySource.HasListeners() || SaveDuration.Enabled;
 
-    // The repository whose method the tracing proxy of Arcanic.Repository.OpenTelemetry is calling on this thread, if
-    // any: the proxy already traces that call, so the built-in reads it reaches don't trace it a second time.
-    [ThreadStatic]
-    private static object? _tracedRepository;
-
-    /// <summary>
-    /// Gets or sets the repository whose method the tracing proxy is calling on this thread. The proxy sets it around
-    /// the synchronous part of the call, and restores the previous value after.
-    /// </summary>
-    internal static object? TracedRepository
-    {
-        get => _tracedRepository;
-        set => _tracedRepository = value;
-    }
-
-    /// <summary>
-    /// <see langword="true"/> when a built-in read of <paramref name="repository"/> must trace itself: telemetry listens,
-    /// and the tracing proxy isn't already tracing the call.
-    /// </summary>
-    internal static bool ShouldTraceOperation(object repository) =>
-        IsOperationEnabled && !ReferenceEquals(_tracedRepository, repository);
-
     /// <summary>
     /// Starts a repository operation: its span, named after the method and the repository (<c>GetByIdAsync</c> of
     /// <c>ProductRepository</c> becomes <c>GetById ProductRepository</c>), becomes <see cref="Activity.Current"/>.
@@ -130,44 +109,6 @@ internal static class RepositoryTelemetry
         var activity = StartActivity(names, kind, repositoryType, aggregateType);
 
         return new OperationScope(activity, names, kind, repositoryType, aggregateType, startTimestamp);
-    }
-
-    /// <summary>
-    /// Runs a repository operation inside its span (see <see cref="StartOperation"/>) and records its duration.
-    /// </summary>
-    /// <remarks>
-    /// The span starts inside this async method, so it's <see cref="Activity.Current"/> while the operation runs
-    /// (database spans, from EF Core or the ADO.NET provider's instrumentation, become its children), and the caller's
-    /// current activity is unchanged once it completes.
-    /// </remarks>
-    /// <param name="method">The repository method, which names the operation once its <c>Async</c> suffix is removed.</param>
-    /// <param name="kind">Whether the repository is the write or the read side.</param>
-    /// <param name="repositoryType">The repository class.</param>
-    /// <param name="aggregateType">The aggregate root.</param>
-    /// <param name="operation">The operation, given <paramref name="cancellationToken"/>.</param>
-    /// <param name="cancellationToken">The token the operation runs with. A cancellation through it is not an error.</param>
-    internal static async Task<TResult> TraceOperationAsync<TResult>(
-        string method,
-        RepositoryKind kind,
-        Type repositoryType,
-        Type aggregateType,
-        Func<CancellationToken, Task<TResult>> operation,
-        CancellationToken cancellationToken)
-    {
-        var scope = StartOperation(method, kind, repositoryType, aggregateType);
-
-        try
-        {
-            var result = await operation(cancellationToken).ConfigureAwait(false);
-
-            scope.Complete(exception: null, cancellationToken);
-            return result;
-        }
-        catch (Exception exception)
-        {
-            scope.Complete(exception, cancellationToken);
-            throw;
-        }
     }
 
     /// <summary>

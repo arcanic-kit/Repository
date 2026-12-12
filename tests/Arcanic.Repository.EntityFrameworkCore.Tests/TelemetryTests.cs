@@ -144,20 +144,18 @@ public sealed class TelemetryTests : IDisposable
     }
 
     [Fact]
-    public async Task GetByIdAsync_WriteRepository_RecordsOperationSpanAndDuration()
+    public void StartOperation_WhenCompleted_RecordsOperationSpanAndDuration()
     {
         // Arrange
-        var product = await SeedProductAsync();
-        await using var context = _database.CreateContext();
-        var productRepository = new ProductRepository(context);
+        var operation = RepositoryInstrumentation.StartOperation(typeof(ProductRepository), typeof(Product), isReadRepository: false, "GetByIdAsync", CancellationToken);
 
         // Act
-        var found = await productRepository.GetByIdAsync(product.Id, CancellationToken);
+        operation.Complete();
 
         // Assert
-        Assert.NotNull(found);
-
         var span = _telemetry.Span("GetById ProductRepository");
+        Assert.Equal(ActivityKind.Internal, span.Kind);
+        Assert.Equal(ActivityStatusCode.Unset, span.Status);
         Assert.Equal("GetById", span.GetTagItem("arcanic.repository.operation"));
         Assert.Equal("Write", span.GetTagItem("arcanic.repository.kind"));
         Assert.Equal(typeof(ProductRepository).FullName, span.GetTagItem("arcanic.repository.type"));
@@ -168,63 +166,29 @@ public sealed class TelemetryTests : IDisposable
         Assert.Equal("Write", measurement.Tags["arcanic.repository.kind"]);
         Assert.Equal(typeof(ProductRepository).FullName, measurement.Tags["arcanic.repository.type"]);
         Assert.Equal(typeof(Product).FullName, measurement.Tags["arcanic.repository.aggregate.type"]);
+        Assert.False(measurement.Tags.ContainsKey("error.type"));
     }
 
     [Fact]
-    public async Task ReadRepository_BuiltInReads_RecordOneSpanEach()
+    public void StartOperation_ReadRepository_IsTaggedRead()
     {
-        // Arrange
-        var product = await SeedProductAsync();
-        await using var context = _database.CreateContext();
-        var productReadRepository = new ProductReadRepository(context);
-
         // Act
-        await productReadRepository.GetByIdAsync(product.Id, CancellationToken);
-        await productReadRepository.ExistsAsync(product.Id, CancellationToken);
-        await productReadRepository.CountAsync(CancellationToken);
+        RepositoryInstrumentation.StartOperation(typeof(ProductReadRepository), typeof(Product), isReadRepository: true, "CountAsync", CancellationToken).Complete();
 
         // Assert
-        Assert.Equal(
-            ["GetById ProductReadRepository", "Exists ProductReadRepository", "Count ProductReadRepository"],
-            _telemetry.Activities.Select(static activity => activity.DisplayName));
-        Assert.All(_telemetry.Activities, static activity => Assert.Equal("Read", activity.GetTagItem("arcanic.repository.kind")));
-        Assert.Equal(
-            ["GetById", "Exists", "Count"],
-            _telemetry.Measurements(ArcanicRepositoryDiagnostics.OperationDurationMetricName).Select(static m => m.Tags["arcanic.repository.operation"]));
+        var span = _telemetry.Span("Count ProductReadRepository");
+        Assert.Equal("Read", span.GetTagItem("arcanic.repository.kind"));
+        Assert.Equal("Read", Assert.Single(_telemetry.Measurements(ArcanicRepositoryDiagnostics.OperationDurationMetricName)).Tags["arcanic.repository.kind"]);
     }
 
     [Fact]
-    public async Task ReadRepository_BuiltInReadsWhenListened_ReturnTheSameResults()
+    public void Complete_WithAnException_RecordsTheError()
     {
         // Arrange
-        var product = await SeedProductAsync();
-        await using var context = _database.CreateContext();
-        var productReadRepository = new ProductReadRepository(context);
+        var operation = RepositoryInstrumentation.StartOperation(typeof(CategoryReadRepository), typeof(Category), isReadRepository: true, "CountAsync", CancellationToken);
 
         // Act
-        var found = await productReadRepository.GetByIdAsync(product.Id, CancellationToken);
-        var exists = await productReadRepository.ExistsAsync(product.Id, CancellationToken);
-        var missing = await productReadRepository.ExistsAsync(Guid.NewGuid(), CancellationToken);
-        var count = await productReadRepository.CountAsync(CancellationToken);
-
-        // Assert
-        Assert.Equal(product.Id, found?.Id);
-        Assert.Equal(EntityState.Detached, context.Entry(found!).State);
-        Assert.True(exists);
-        Assert.False(missing);
-        Assert.Equal(1, count);
-    }
-
-    [Fact]
-    public async Task ReadRepository_ReadFails_RecordsTheError()
-    {
-        // Arrange
-        var context = _database.CreateContext();
-        var categoryReadRepository = new CategoryReadRepository(context);
-        await context.DisposeAsync();
-
-        // Act
-        await Assert.ThrowsAsync<ObjectDisposedException>(() => categoryReadRepository.CountAsync(CancellationToken));
+        operation.Complete(new ObjectDisposedException("context"));
 
         // Assert
         var span = _telemetry.Span("Count CategoryReadRepository");
@@ -236,62 +200,80 @@ public sealed class TelemetryTests : IDisposable
     }
 
     [Fact]
-    public async Task GetByIdAsync_UnderACurrentActivity_IsItsChildAndRestoresIt()
+    public void Complete_WithTheCancellationItsTokenRequested_IsNotAnError()
     {
         // Arrange
-        var product = await SeedProductAsync();
-        await using var context = _database.CreateContext();
-        var productRepository = new ProductRepository(context);
+        using var cancellation = new CancellationTokenSource();
+        var operation = RepositoryInstrumentation.StartOperation(typeof(ProductRepository), typeof(Product), isReadRepository: false, "GetByIdAsync", cancellation.Token);
+        cancellation.Cancel();
+
+        // Act
+        operation.Complete(new OperationCanceledException(cancellation.Token));
+
+        // Assert
+        Assert.Equal(ActivityStatusCode.Unset, _telemetry.Span("GetById ProductRepository").Status);
+        Assert.False(Assert.Single(_telemetry.Measurements(ArcanicRepositoryDiagnostics.OperationDurationMetricName)).Tags.ContainsKey("error.type"));
+    }
+
+    [Fact]
+    public void Complete_WithACancellationItsTokenDidNotRequest_IsAnError()
+    {
+        // Arrange
+        var operation = RepositoryInstrumentation.StartOperation(typeof(ProductRepository), typeof(Product), isReadRepository: false, "GetByIdAsync", CancellationToken.None);
+
+        // Act
+        operation.Complete(new TaskCanceledException("Command timeout"));
+
+        // Assert
+        Assert.Equal(ActivityStatusCode.Error, _telemetry.Span("GetById ProductRepository").Status);
+    }
+
+    [Fact]
+    public void StartOperation_UnderACurrentActivity_IsItsChildUntilCompleted()
+    {
+        // Arrange
         using var parent = new Activity("Request").Start();
 
         // Act
-        await productRepository.GetByIdAsync(product.Id, CancellationToken);
+        var operation = RepositoryInstrumentation.StartOperation(typeof(ProductRepository), typeof(Product), isReadRepository: false, "GetByIdAsync", CancellationToken);
+        var current = Activity.Current;
+        operation.Complete();
 
         // Assert
         var span = _telemetry.Span("GetById ProductRepository");
+        Assert.Same(span, current);
         Assert.Equal(parent.TraceId, span.TraceId);
         Assert.Equal(parent.SpanId, span.ParentSpanId);
         Assert.Same(parent, Activity.Current);
     }
 
     [Fact]
-    public async Task GetByIdAsync_WhileTheTracingProxyTracesTheCall_DoesNotTraceItself()
+    public async Task BuiltInReads_CalledOnTheRepository_AreNotTracedByIt()
     {
         // Arrange
         var product = await SeedProductAsync();
         await using var context = _database.CreateContext();
         var productRepository = new ProductRepository(context);
-        RepositoryTelemetry.TracedRepository = productRepository;
+        var productReadRepository = new ProductReadRepository(context);
 
         // Act
-        try
-        {
-            await productRepository.GetByIdAsync(product.Id, CancellationToken);
-        }
-        finally
-        {
-            RepositoryTelemetry.TracedRepository = null;
-        }
+        var found = await productRepository.GetByIdAsync(product.Id, CancellationToken);
+        var exists = await productReadRepository.ExistsAsync(product.Id, CancellationToken);
+        var count = await productReadRepository.CountAsync(CancellationToken);
 
-        // Assert
+        // Assert: tracing is the job of the decorators Arcanic.Repository.OpenTelemetry generates.
+        Assert.Equal(product.Id, found?.Id);
+        Assert.True(exists);
+        Assert.Equal(1, count);
         Assert.Empty(_telemetry.Activities);
         Assert.Empty(_telemetry.Measurements(ArcanicRepositoryDiagnostics.OperationDurationMetricName));
     }
 
     [Fact]
-    public async Task CustomQuery_WithoutTheTracingProxy_HasNoSpan()
+    public void IsEnabled_WhenListened_IsTrue()
     {
-        // Arrange
-        var product = await SeedProductAsync();
-        await using var context = _database.CreateContext();
-        var productRepository = new ProductRepository(context);
-
-        // Act
-        await productRepository.GetWithVariantsAsync(product.Id, CancellationToken);
-
-        // Assert
-        Assert.Empty(_telemetry.Activities);
-        Assert.Empty(_telemetry.Measurements(ArcanicRepositoryDiagnostics.OperationDurationMetricName));
+        // Act & Assert
+        Assert.True(RepositoryInstrumentation.IsEnabled);
     }
 
     [Fact]
@@ -303,6 +285,7 @@ public sealed class TelemetryTests : IDisposable
         // Act & Assert
         Assert.False(RepositoryTelemetry.IsOperationEnabled);
         Assert.False(RepositoryTelemetry.IsSaveEnabled);
+        Assert.False(RepositoryInstrumentation.IsEnabled);
     }
 
     private async Task<Product> SeedProductAsync()

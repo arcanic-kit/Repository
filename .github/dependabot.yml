@@ -38,6 +38,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "Microsoft.Extensions.*"
         update-types: ["version-update:semver-major"]
+      # The source generator must load in the compiler of every supported SDK, so it stays on an older Roslyn:
+      # raise it by hand, and only when the oldest supported SDK ships a compiler at least as new.
+      - dependency-name: "Microsoft.CodeAnalysis.CSharp"
 
   # Action versions used in .github/workflows.
   - package-ecosystem: github-actions

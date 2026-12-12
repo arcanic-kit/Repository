@@ -2,11 +2,12 @@
 
   <PropertyGroup>
     <PackageId>Arcanic.Repository.OpenTelemetry</PackageId>
-    <Description>OpenTelemetry integration for Arcanic.Repository.EntityFrameworkCore: call AddTelemetry() on the repository builder to export a span for every unit of work save and built-in repository read, and their duration metrics.</Description>
-    <PackageTags>repository;repository-pattern;unit-of-work;entity-framework-core;efcore;opentelemetry;tracing;metrics;observability;dotnet</PackageTags>
+    <Description>OpenTelemetry integration for Arcanic.Repository.EntityFrameworkCore: call AddTelemetry() on the repository builder to export a span for every unit of work save and asynchronous repository method, and their duration metrics. A source generator writes the tracing decorators at compile time, without reflection.</Description>
+    <PackageTags>repository;repository-pattern;unit-of-work;entity-framework-core;efcore;opentelemetry;tracing;metrics;observability;source-generator;dotnet</PackageTags>
     <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers the library and its add-ons. -->
     <RootNamespace>Arcanic.Repository</RootNamespace>
-    <!-- Uses internals of Arcanic.Repository.EntityFrameworkCore (its telemetry), so the package depends on exactly the same version (src/Directory.Build.targets). -->
+    <!-- Uses internals of Arcanic.Repository.EntityFrameworkCore (its telemetry), and its generator writes code against
+         the instrumentation API of that package, so the package depends on exactly the same version (src/Directory.Build.targets). -->
     <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
   </PropertyGroup>
 
@@ -17,6 +18,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Arcanic.Repository.EntityFrameworkCore\Arcanic.Repository.EntityFrameworkCore.csproj" />
+    <!-- Built first, but not referenced: the generator ships in this package as an analyzer and runs in the projects
+         that reference the package (only those: analyzers don't flow to the projects that reference them in turn). -->
+    <ProjectReference Include="..\Arcanic.Repository.SourceGenerators\Arcanic.Repository.SourceGenerators.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Arcanic.Repository.SourceGenerators\bin\$(Configuration)\netstandard2.0\Arcanic.Repository.SourceGenerators.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
 
 </Project>

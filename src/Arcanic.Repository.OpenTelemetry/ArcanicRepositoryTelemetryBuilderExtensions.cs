@@ -1,6 +1,4 @@
 using Arcanic.Repository.Diagnostics;
-using Arcanic.Repository.OpenTelemetry.Internal;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
@@ -26,13 +24,13 @@ public static class ArcanicRepositoryTelemetryBuilderExtensions
     /// Every asynchronous method of a repository derived from <c>EfCoreRepository</c> or <c>EfCoreReadRepository</c>,
     /// the built-in reads and the repository's own queries alike, becomes a span named after the method and the
     /// repository (<c>ListAsync</c> of <c>ProductReadRepository</c> becomes <c>List ProductReadRepository</c>), recorded
-    /// in the <c>arcanic.repository.operation.duration</c> histogram. For that, the repository interfaces resolve a
-    /// proxy that forwards every call to the repository (<see cref="System.Reflection.DispatchProxy"/>): resolve
-    /// repositories through their interfaces (or <c>IUnitOfWork.GetRepository</c>), not their classes. Not traced:
-    /// <c>AddAsync</c>, <c>Update</c> and <c>Remove</c>, which only stage changes, and methods returning a
-    /// <see cref="ValueTask"/>. Under Native AOT, which can't generate the proxy, only the built-in reads are traced.
-    /// The SQL itself is traced by the database instrumentation the application adds, whose spans become children of
-    /// these.
+    /// in the <c>arcanic.repository.operation.duration</c> histogram. For that, a source generator shipped with this
+    /// package writes, at compile time, a decorator for each repository interface of the project that references the
+    /// package: resolve repositories through their interfaces (or <c>IUnitOfWork.GetRepository</c>), not their classes.
+    /// No reflection is involved, so it works with trimming and Native AOT. Not traced: <c>AddAsync</c>, <c>Update</c>
+    /// and <c>Remove</c>, which only stage changes, synchronous methods, generic methods, and methods with <c>ref</c>,
+    /// <c>out</c> or <c>in</c> parameters. The SQL itself is traced by the database instrumentation the application
+    /// adds, whose spans become children of these.
     /// </para>
     /// <para>
     /// This only subscribes the library's sources to the tracer and meter providers the application builds with
@@ -60,11 +58,6 @@ public static class ArcanicRepositoryTelemetryBuilderExtensions
         {
             builder.Services.ConfigureOpenTelemetryMeterProvider(static metrics =>
                 metrics.AddMeter(ArcanicRepositoryDiagnostics.MeterName));
-        }
-
-        if (options.EnableTracing || options.EnableMetrics)
-        {
-            builder.Services.TryAddSingleton<RepositoryDecorator, TracingRepositoryDecorator>();
         }
 
         return builder;

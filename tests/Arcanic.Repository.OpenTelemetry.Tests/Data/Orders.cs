@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 
 namespace Arcanic.Repository.OpenTelemetry.Tests.Data;
@@ -53,6 +54,12 @@ public interface IOrderReadRepository : IReadRepository<Order, Guid>
 
     // The span current while the repository runs, after an await: the parent of the database spans it causes.
     Task<string?> CurrentSpanNameAsync();
+
+    // Returns a ValueTask.
+    ValueTask<int> CountWithPrefixAsync(string prefix, CancellationToken cancellationToken = default);
+
+    // A generic method.
+    Task<List<TResult>> SelectAsync<TResult>(Expression<Func<Order, TResult>> selector, CancellationToken cancellationToken = default);
 }
 
 internal sealed class OrderReadRepository(OrdersDbContext dbContext)
@@ -66,4 +73,10 @@ internal sealed class OrderReadRepository(OrdersDbContext dbContext)
         await Task.Yield();
         return Activity.Current?.DisplayName;
     }
+
+    public async ValueTask<int> CountWithPrefixAsync(string prefix, CancellationToken cancellationToken = default) =>
+        await Query.CountAsync(order => order.Number.StartsWith(prefix), cancellationToken);
+
+    public Task<List<TResult>> SelectAsync<TResult>(Expression<Func<Order, TResult>> selector, CancellationToken cancellationToken = default) =>
+        Query.Select(selector).ToListAsync(cancellationToken);
 }
