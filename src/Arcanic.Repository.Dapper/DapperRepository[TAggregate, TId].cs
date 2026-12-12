@@ -1,3 +1,4 @@
+using Arcanic.Repository.Dapper.Internal;
 using Dapper;
 
 namespace Arcanic.Repository;
@@ -79,6 +80,6 @@ public abstract class DapperRepository<TAggregate, TId> : DapperRepositoryBase<T
         ArgumentException.ThrowIfNullOrWhiteSpace(sql);
 
         Session.Stage((connection, transaction, cancellationToken) =>
-            connection.ExecuteAsync(new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken)));
+            DapperCommands.ExecuteAsync(connection, new CommandDefinition(sql, parameters, transaction, cancellationToken: cancellationToken)));
     }
 }

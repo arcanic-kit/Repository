@@ -12,6 +12,18 @@ public class ArcanicRepositoryTelemetryOptions
     public bool EnableTracing { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets whether, with <see cref="EnableTracing"/>, the SQL commands the Dapper repositories run are traced
+    /// too: a client span per command (<c>SELECT main</c>), with the command's text but never its parameter values.
+    /// Defaults to <see langword="true"/>.
+    /// </summary>
+    /// <remarks>
+    /// Most database drivers don't trace their commands (Microsoft.Data.Sqlite doesn't), and EF Core's instrumentation
+    /// only traces EF Core's. Set this to <see langword="false"/> when the driver's own instrumentation already traces
+    /// them, such as <c>AddSqlClientInstrumentation()</c> or Npgsql's <c>AddNpgsql()</c>, to avoid two spans per command.
+    /// </remarks>
+    public bool EnableSqlTracing { get; set; } = true;
+
+    /// <summary>
     /// Gets or sets whether save and repository metrics are added to the application's OpenTelemetry meter provider.
     /// Defaults to <see langword="true"/>.
     /// </summary>

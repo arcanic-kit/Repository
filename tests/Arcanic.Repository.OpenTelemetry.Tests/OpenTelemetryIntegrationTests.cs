@@ -141,6 +141,42 @@ public sealed class OpenTelemetryIntegrationTests : IDisposable
     }
 
     [Fact]
+    public async Task AddTelemetry_DapperQuery_ExportsItsSqlUnderTheRepositorySpan()
+    {
+        // Arrange
+        await using var provider = await BuildProviderAsync(static repositories => repositories.AddTelemetry());
+        await using var scope = provider.CreateAsyncScope();
+        var orderReadRepository = scope.ServiceProvider.GetRequiredService<IOrderDapperReadRepository>();
+
+        // Act
+        await orderReadRepository.ListNumbersAsync(CancellationToken);
+
+        // Assert
+        var repositorySpan = Assert.Single(_spans, static span => span.DisplayName == "ListNumbers OrderDapperReadRepository");
+        var sqlSpan = Assert.Single(_spans, static span => span.Source.Name == ArcanicRepositoryDiagnostics.SqlActivitySourceName);
+        Assert.Equal("SELECT main", sqlSpan.DisplayName);
+        Assert.Equal(ActivityKind.Client, sqlSpan.Kind);
+        Assert.Equal(repositorySpan.SpanId, sqlSpan.ParentSpanId);
+        Assert.Equal("sqlite", sqlSpan.GetTagItem("db.system.name"));
+        Assert.Equal("SELECT Number FROM \"Order\" ORDER BY Number", sqlSpan.GetTagItem("db.query.text"));
+    }
+
+    [Fact]
+    public async Task AddTelemetry_WithSqlTracingDisabled_ExportsNoSqlSpans()
+    {
+        // Arrange
+        await using var provider = await BuildProviderAsync(static repositories => repositories.AddTelemetry(static options => options.EnableSqlTracing = false));
+        await using var scope = provider.CreateAsyncScope();
+
+        // Act
+        await scope.ServiceProvider.GetRequiredService<IOrderDapperReadRepository>().ListNumbersAsync(CancellationToken);
+
+        // Assert
+        Assert.Single(_spans, static span => span.DisplayName == "ListNumbers OrderDapperReadRepository");
+        Assert.DoesNotContain(_spans, static span => span.Source.Name == ArcanicRepositoryDiagnostics.SqlActivitySourceName);
+    }
+
+    [Fact]
     public async Task AddTelemetry_MethodReturningTask_ExportsSpan()
     {
         // Arrange

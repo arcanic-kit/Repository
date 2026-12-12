@@ -1,5 +1,6 @@
 using System.Data;
 using System.Data.Common;
+using Arcanic.Repository.Dapper.Internal;
 using Dapper;
 
 namespace Arcanic.Repository;
@@ -59,6 +60,10 @@ public abstract class DapperRepositoryBase<TAggregate, TId>
     /// Gets the repository's connection, opened, for queries the helpers don't cover (multi-mapping, multiple results).
     /// Pass <see cref="Transaction"/> to the commands. Don't close or dispose it.
     /// </summary>
+    /// <remarks>
+    /// The commands of the helpers (<see cref="QueryAsync{T}"/>, ...) are traced as SQL spans; commands you run
+    /// directly on this connection aren't, unless the database driver traces them itself.
+    /// </remarks>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>The open connection.</returns>
     protected async ValueTask<DbConnection> GetConnectionAsync(CancellationToken cancellationToken = default)
@@ -89,7 +94,7 @@ public abstract class DapperRepositoryBase<TAggregate, TId>
     protected async Task<IReadOnlyList<T>> QueryAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default)
     {
         var connection = await GetConnectionAsync(cancellationToken).ConfigureAwait(false);
-        var rows = await connection.QueryAsync<T>(Command(sql, parameters, cancellationToken)).ConfigureAwait(false);
+        var rows = await DapperCommands.QueryAsync<T>(connection, Command(sql, parameters, cancellationToken)).ConfigureAwait(false);
         return rows.AsList();
     }
 
@@ -105,7 +110,7 @@ public abstract class DapperRepositoryBase<TAggregate, TId>
     protected async Task<T?> QuerySingleOrDefaultAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default)
     {
         var connection = await GetConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.QuerySingleOrDefaultAsync<T>(Command(sql, parameters, cancellationToken)).ConfigureAwait(false);
+        return await DapperCommands.QuerySingleOrDefaultAsync<T>(connection, Command(sql, parameters, cancellationToken)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -119,7 +124,7 @@ public abstract class DapperRepositoryBase<TAggregate, TId>
     protected async Task<T?> ExecuteScalarAsync<T>(string sql, object? parameters = null, CancellationToken cancellationToken = default)
     {
         var connection = await GetConnectionAsync(cancellationToken).ConfigureAwait(false);
-        return await connection.ExecuteScalarAsync<T>(Command(sql, parameters, cancellationToken)).ConfigureAwait(false);
+        return await DapperCommands.ExecuteScalarAsync<T>(connection, Command(sql, parameters, cancellationToken)).ConfigureAwait(false);
     }
 
     /// <summary>

@@ -20,6 +20,17 @@ public static class ArcanicRepositoryDiagnostics
     public const string ActivitySourceName = "Arcanic.Repository";
 
     /// <summary>
+    /// The name of the <see cref="System.Diagnostics.ActivitySource"/> that emits a client span for every SQL command a
+    /// Dapper repository runs (<c>SELECT main</c>), following OpenTelemetry's database semantic conventions. EF Core's
+    /// commands aren't on it: its own instrumentation traces them.
+    /// </summary>
+    /// <remarks>
+    /// A source of its own, so an application whose database driver already traces commands (SqlClient, Npgsql) can
+    /// leave it out: <c>AddTelemetry(o =&gt; o.EnableSqlTracing = false)</c>.
+    /// </remarks>
+    public const string SqlActivitySourceName = "Arcanic.Repository.Sql";
+
+    /// <summary>
     /// The name of the <see cref="System.Diagnostics.Metrics.Meter"/> that records repository metrics.
     /// </summary>
     public const string MeterName = "Arcanic.Repository";

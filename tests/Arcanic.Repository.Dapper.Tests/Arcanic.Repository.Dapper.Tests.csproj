@@ -8,6 +8,11 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
   </ItemGroup>
 
+  <!-- Shared telemetry test helpers -->
+  <ItemGroup>
+    <Compile Include="..\Shared\**\*.cs" LinkBase="Shared" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\Arcanic.Repository.Dapper\Arcanic.Repository.Dapper.csproj" />
     <ProjectReference Include="..\..\src\Arcanic.Repository.Dapper.Sqlite\Arcanic.Repository.Dapper.Sqlite.csproj" />

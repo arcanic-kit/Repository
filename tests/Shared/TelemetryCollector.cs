@@ -23,7 +23,7 @@ public sealed class TelemetryCollector : IDisposable
     {
         _activityListener = new ActivityListener
         {
-            ShouldListenTo = static source => source.Name == ArcanicRepositoryDiagnostics.ActivitySourceName,
+            ShouldListenTo = static source => source.Name is ArcanicRepositoryDiagnostics.ActivitySourceName or ArcanicRepositoryDiagnostics.SqlActivitySourceName,
             Sample = static (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllDataAndRecorded,
             ActivityStopped = _activities.Enqueue,
         };

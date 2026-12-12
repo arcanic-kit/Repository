@@ -387,8 +387,22 @@ Your repositories need nothing for it: every asynchronous method of a repository
 |------|------------|
 | `SaveChanges {Context}`: `IUnitOfWork.SaveChangesAsync`, named after the `DbContext` (or, with Dapper only, the connection type) | `arcanic.repository.context.type`, `arcanic.repository.save.entries_written` |
 | `{Operation} {Repository}`: every asynchronous repository method, returning a `Task` or a `ValueTask` | `arcanic.repository.operation`, `arcanic.repository.kind` (`Write` or `Read`), `arcanic.repository.type`, `arcanic.repository.aggregate.type` |
+| `{db.operation.name} {db.namespace}` (`SELECT main`): every SQL command of a Dapper repository, a client span | `db.system.name`, `db.namespace`, `db.operation.name`, `db.query.text` (the SQL with its parameter names, never their values) |
 
-The SQL itself is traced by your database's instrumentation (the sample uses `AddEntityFrameworkCoreInstrumentation()` for EF Core, and `AddSqlClientInstrumentation()`, Npgsql's `AddNpgsql()` and the like cover Dapper; Microsoft.Data.Sqlite has none, so the sample's Dapper reads show no SQL spans), whose spans nest under these. `AddAsync`, `Update` and `Remove` only stage changes in memory, so they aren't traced: the save is where the database is reached. When something throws, the span gets an `Error` status, an `error.type` attribute and the exception (type, message and stack trace) as a span event. A cancellation through the operation's own token isn't counted as an error, on the span or in the metrics.
+The SQL spans nest under the repository's, or under `SaveChanges` for staged writes:
+
+```
+GET /products
+└─ Send ListProductsQuery
+   └─ Handle ListProductsQueryHandler
+      └─ List ProductReadRepository
+         ├─ SELECT main
+         └─ SELECT main
+```
+
+🗄️ **The SQL:** the Dapper repositories trace the commands of their helpers (`QueryAsync`, `QuerySingleOrDefaultAsync`, `ExecuteScalarAsync`), of the built-in reads and of `Stage`, on the `Arcanic.Repository.Sql` source, following OpenTelemetry's database semantic conventions; commands you run yourself on `GetConnectionAsync()` aren't. EF Core's SQL comes from EF Core's own instrumentation, which your app adds (the sample uses `AddEntityFrameworkCoreInstrumentation()`). Most database drivers don't trace their commands (Microsoft.Data.Sqlite doesn't). If yours does, such as SqlClient's `AddSqlClientInstrumentation()` or Npgsql's `AddNpgsql()`, set `AddTelemetry(o => o.EnableSqlTracing = false)` to avoid two spans per command.
+
+`AddAsync`, `Update` and `Remove` only stage changes in memory, so they aren't traced: the save is where the database is reached. When something throws, the span gets an `Error` status, an `error.type` attribute and the exception (type, message and stack trace) as a span event. A cancellation through the operation's own token isn't counted as an error, on the span or in the metrics.
 
 How it works: `Arcanic.Repository.OpenTelemetry` ships a source generator. At compile time, it writes a decorator for each repository interface (`IProductReadRepository`, `IRepository<Product, Guid>`, ...) of your repositories, which runs each call inside its span and forwards it to the scope's repository. Resolving the interface returns the decorator. No reflection and no runtime code generation, so it works with trimming and Native AOT (Dapper itself doesn't). So:
 
@@ -401,7 +415,7 @@ How it works: `Arcanic.Repository.OpenTelemetry` ships a source generator. At co
 - `arcanic.repository.save.duration`: every `SaveChangesAsync`
 - `arcanic.repository.operation.duration`: every traced repository method
 
-> 💡 `AddTelemetry(o => o.EnableMetrics = false)` keeps tracing only (or `EnableTracing = false` for metrics only). Not using `Arcanic.Repository.OpenTelemetry`? Subscribe directly with `AddSource("Arcanic.Repository")` and `AddMeter("Arcanic.Repository")`: you get the saves, but no repository method spans, since those come from the package's generator.
+> 💡 `AddTelemetry(o => o.EnableMetrics = false)` keeps tracing only (or `EnableTracing = false` for metrics only). Not using `Arcanic.Repository.OpenTelemetry`? Subscribe directly with `AddSource("Arcanic.Repository", "Arcanic.Repository.Sql")` and `AddMeter("Arcanic.Repository")`: you get the saves and the Dapper SQL, but no repository method spans, since those come from the package's generator.
 >
 > 🔒 Database exception messages can contain the values being written, such as the duplicate key of a unique index. `AddTelemetry(o => o.RecordExceptionMessages = false)` keeps them out of your telemetry backend; failed spans still get the status, `error.type`, and the types and stack traces of the exception and its inner exceptions.
 >
