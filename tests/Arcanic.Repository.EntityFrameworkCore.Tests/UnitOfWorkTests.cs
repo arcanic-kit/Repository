@@ -91,6 +91,78 @@ public sealed class UnitOfWorkTests : IDisposable
         Assert.Equal(0, written);
     }
 
+    [Fact]
+    public async Task GetRepository_RegisteredRepositories_SaveThroughTheUnitOfWork()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        // Act
+        var products = unitOfWork.GetRepository<IProductRepository>();
+        var categories = unitOfWork.GetRepository<IRepository<Category, int>>();
+        await products.AddAsync(Product.Create("Router"), CancellationToken);
+        await categories.AddAsync(new Category("Networking"), CancellationToken);
+        var written = await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(2, written);
+    }
+
+    [Fact]
+    public async Task GetRepository_SameScope_ReturnsTheScopesInstance()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        // Act
+        var first = unitOfWork.GetRepository<IProductRepository>();
+        var second = unitOfWork.GetRepository<IRepository<Product, Guid>>();
+        var injected = scope.ServiceProvider.GetRequiredService<IProductRepository>();
+
+        // Assert
+        Assert.Same(first, second);
+        Assert.Same(first, injected);
+    }
+
+    [Fact]
+    public async Task GetRepository_OtherScope_ReturnsThatScopesInstance()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var first = provider.CreateAsyncScope();
+        await using var second = provider.CreateAsyncScope();
+
+        // Act
+        var fromFirst = first.ServiceProvider.GetRequiredService<IUnitOfWork>().GetRepository<IProductRepository>();
+        var fromSecond = second.ServiceProvider.GetRequiredService<IUnitOfWork>().GetRepository<IProductRepository>();
+
+        // Assert
+        Assert.NotSame(fromFirst, fromSecond);
+    }
+
+    [Fact]
+    public async Task GetRepository_NotRegistered_ThrowsNamingTheFix()
+    {
+        // Arrange
+        var services = _database.CreateServices();
+        services.AddArcanicRepository<ShopDbContext>(configuration => configuration.IncludeInternalTypes = false)
+            .AddRepositoriesFromAssemblyContaining<UnitOfWorkTests>();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        // Act
+        var exception = Assert.Throws<InvalidOperationException>(unitOfWork.GetRepository<IProductRepository>);
+
+        // Assert
+        Assert.Contains(nameof(IProductRepository), exception.Message);
+        Assert.Contains("AddRepositoriesFromAssembly", exception.Message);
+    }
+
     private ServiceProvider BuildProvider()
     {
         var services = _database.CreateServices();

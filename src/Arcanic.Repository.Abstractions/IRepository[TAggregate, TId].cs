@@ -11,7 +11,7 @@ namespace Arcanic.Repository;
 /// </remarks>
 /// <typeparam name="TAggregate">The aggregate root.</typeparam>
 /// <typeparam name="TId">The type of its identity.</typeparam>
-public interface IRepository<TAggregate, in TId>
+public interface IRepository<TAggregate, in TId> : IRepository
     where TAggregate : AggregateRoot<TId>
     where TId : notnull
 {

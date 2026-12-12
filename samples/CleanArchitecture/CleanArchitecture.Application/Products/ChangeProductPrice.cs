@@ -8,13 +8,14 @@ namespace CleanArchitecture.Application.Products;
 // False when there's no such product.
 public sealed record ChangeProductPriceCommand(Guid Id, decimal Price) : ICommand<bool>;
 
-public sealed class ChangeProductPriceCommandHandler(IProductRepository products, IUnitOfWork unitOfWork)
-    : ICommandHandler<ChangeProductPriceCommand, bool>
+public sealed class ChangeProductPriceCommandHandler(IUnitOfWork unitOfWork) : ICommandHandler<ChangeProductPriceCommand, bool>
 {
     public async Task<bool> HandleAsync(ChangeProductPriceCommand command, CancellationToken cancellationToken = default)
     {
+        var productRepository = unitOfWork.GetRepository<IProductRepository>();
+
         // Tracked: the change made to it is saved by the unit of work.
-        var product = await products.GetByIdAsync(command.Id, cancellationToken);
+        var product = await productRepository.GetByIdAsync(command.Id, cancellationToken);
 
         if (product is null)
         {
@@ -22,7 +23,7 @@ public sealed class ChangeProductPriceCommandHandler(IProductRepository products
         }
 
         product.ChangePrice(command.Price);
-        products.Update(product);
+        productRepository.Update(product);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return true;

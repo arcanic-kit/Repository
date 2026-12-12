@@ -36,7 +36,7 @@ The repository and unit of work patterns for aggregate roots, packaged like the 
 
 ## Packages (`src/`)
 
-- **`Arcanic.Repository.Abstractions`**: `Entity<TId>` (equal when same type and same `Id`), `AggregateRoot<TId>`, `IRepository<TAggregate, TId>` (`GetByIdAsync` tracked, `GetByIdUntrackedAsync`, `AddAsync`, `Update`, `Remove`, all staging only) and `IUnitOfWork` (`SaveChangesAsync`). No dependencies at all: the domain layer references it. `RootNamespace` is `Arcanic.Repository`
+- **`Arcanic.Repository.Abstractions`**: `Entity<TId>` (equal when same type and same `Id`), `AggregateRoot<TId>`, `IRepository<TAggregate, TId>` (`GetByIdAsync` tracked, `GetByIdUntrackedAsync`, `AddAsync`, `Update`, `Remove`, all staging only) and `IUnitOfWork` (`GetRepository<TRepository>()`, `SaveChangesAsync`). `IRepository<,>` extends the non-generic marker `IRepository`, which only exists to constrain `GetRepository` to repository types; it's never registered as a service. No dependencies at all: the domain layer references it. `RootNamespace` is `Arcanic.Repository`
 - **`Arcanic.Repository.EntityFrameworkCore`**: `EfCoreRepository<TDbContext, TAggregate, TId>` (abstract, every member virtual, `protected DbContext` and `Set`), the registration (`AddArcanicRepository<TDbContext>`, `IArcanicRepositoryBuilder`, `DefaultArcanicRepositoryBuilder`, `Configuration/ArcanicRepositoryConfiguration`, `ArcanicRepositoryBuilderExtensions`) and, in `Internal/`, `EfCoreUnitOfWork<TDbContext>`, the assembly scanner and `RepositoryInterfaces`. Depends on `Microsoft.EntityFrameworkCore` (per target framework release line), plus `Microsoft.Extensions.DependencyInjection.Abstractions` on net10.0 only (in the shared framework from .NET 11)
 
 Public types of both packages live in the `Arcanic.Repository` namespace (configuration in `Arcanic.Repository.Configuration`), internals in `Arcanic.Repository.EntityFrameworkCore.Internal`. Never name a type `Repository`: it would clash with the namespace.
@@ -53,6 +53,7 @@ The one non-obvious piece, and the reason the IronVolt code needed per-repositor
 
 ## Registration
 
+- `EfCoreUnitOfWork` takes the scope's `IServiceProvider` and `GetRepository<T>` resolves `T` from it, so it returns the same instance as constructor injection (same `DbContext`). An unregistered repository throws an `InvalidOperationException` naming the registration methods. The sample's application handlers inject `IUnitOfWork` only
 - `AddArcanicRepository<TDbContext>` validates the configuration (`RepositoryLifetime` must be Scoped or Transient: a repository holds the scope's `DbContext`) and `TryAddScoped`s `IUnitOfWork`. The app registers the `DbContext`
 - Each repository is registered as its class, and every interface that is or extends a closed `IRepository<,>` resolves the class through a factory (one instance per scope). `RepositoryInterfaces.Of` finds them: `GetInterfaces()` plus `IsAssignableFrom`, so no reflection on unannotated types
 - Registration is idempotent (`TryAdd`); the first repository registered for an interface keeps it

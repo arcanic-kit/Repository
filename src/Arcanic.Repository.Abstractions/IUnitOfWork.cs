@@ -1,10 +1,25 @@
 namespace Arcanic.Repository;
 
 /// <summary>
-/// Commits the changes staged through the repositories of the current scope, all at once.
+/// The repositories of the current scope, and the commit of the changes staged through them, all at once.
 /// </summary>
+/// <remarks>
+/// An application service can depend on the unit of work alone: it gets the repositories it needs with
+/// <see cref="GetRepository{TRepository}"/>, stages its changes through them, then calls <see cref="SaveChangesAsync"/>.
+/// </remarks>
 public interface IUnitOfWork
 {
+    /// <summary>
+    /// Gets a repository of the current scope, whose changes this unit of work saves.
+    /// </summary>
+    /// <typeparam name="TRepository">
+    /// The repository interface, such as <c>IProductRepository</c> or <c>IRepository&lt;Product, Guid&gt;</c>.
+    /// </typeparam>
+    /// <returns>The repository.</returns>
+    /// <exception cref="InvalidOperationException">No repository is registered for <typeparamref name="TRepository"/>.</exception>
+    TRepository GetRepository<TRepository>()
+        where TRepository : class, IRepository;
+
     /// <summary>
     /// Saves every change staged since the last save (added, changed and removed aggregates) in a single transaction.
     /// </summary>

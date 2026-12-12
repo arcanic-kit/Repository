@@ -113,6 +113,7 @@ public sealed class RegistrationTests : IDisposable
         Assert.IsType<ProductRepository>(scope.ServiceProvider.GetRequiredService<IProductRepository>());
         Assert.IsType<ProductRepository>(scope.ServiceProvider.GetRequiredService<IRepository<Product, Guid>>());
         Assert.IsType<CategoryRepository>(scope.ServiceProvider.GetRequiredService<IRepository<Category, int>>());
+        Assert.DoesNotContain(services, service => service.ServiceType == typeof(IRepository));
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(AbstractCategoryRepository));
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(NotARepository));
     }

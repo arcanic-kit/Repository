@@ -21,7 +21,7 @@
 
 - 🧱 **Domain building blocks**: `Entity<TId>` (identity equality) and `AggregateRoot<TId>`
 - 📚 **One repository per aggregate**: `IRepository<TAggregate, TId>`, extended with the queries each aggregate needs
-- 🧾 **Unit of work**: repositories only stage changes, and `IUnitOfWork.SaveChangesAsync` saves them all in one transaction
+- 🧾 **Unit of work**: application services inject `IUnitOfWork` alone, get their repositories from it, and save everything they staged in one transaction
 - 🗄️ **Entity Framework Core**: derive from `EfCoreRepository<TDbContext, TAggregate, TId>` and write only your queries
 - 🌱 **Safe updates of aggregates**: new child entities with keys your domain generated are inserted, not taken for existing rows
 - 💉 **Dependency injection**: register every repository of an assembly in one call, as its class and each of its repository interfaces
@@ -36,7 +36,7 @@ dotnet add package Arcanic.Repository.EntityFrameworkCore  # in the infrastructu
 
 | Package | What it holds | Depends on |
 |---|---|---|
-| `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IUnitOfWork` | nothing |
+| `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`) | nothing |
 | `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, the EF Core unit of work, registration | the abstractions, `Microsoft.EntityFrameworkCore` |
 
 > 🎯 Targets **.NET 10** and **.NET 11**, with EF Core 10 and 11 respectively.
@@ -113,12 +113,15 @@ Your application registers the `DbContext` itself (`AddDbContext`, Aspire's `Add
 
 ### 4️⃣ Use it (application)
 
+The application layer injects the unit of work only, and gets the repositories it needs from it:
+
 ```csharp
-public sealed class AddProductReviewHandler(IProductRepository products, IUnitOfWork unitOfWork)
+public sealed class AddProductReviewHandler(IUnitOfWork unitOfWork)
 {
     public async Task<bool> HandleAsync(Guid productId, int rating, string comment, CancellationToken cancellationToken)
     {
-        var product = await products.GetWithReviewsAsync(productId, cancellationToken);
+        var productRepository = unitOfWork.GetRepository<IProductRepository>();
+        var product = await productRepository.GetWithReviewsAsync(productId, cancellationToken);
 
         if (product is null)
         {
@@ -127,7 +130,7 @@ public sealed class AddProductReviewHandler(IProductRepository products, IUnitOf
 
         product.AddReview(rating, comment);
 
-        products.Update(product);                           // stages the new review as an insert
+        productRepository.Update(product);                    // stages the new review as an insert
         await unitOfWork.SaveChangesAsync(cancellationToken); // saves everything the scope staged, in one transaction
 
         return true;
@@ -140,12 +143,17 @@ public sealed class AddProductReviewHandler(IProductRepository products, IUnitOf
 A repository never saves. `AddAsync`, `Update` and `Remove` stage changes in the scope's `DbContext`. `IUnitOfWork.SaveChangesAsync` writes them all at once, in one transaction, so one operation can change several aggregates consistently:
 
 ```csharp
-await orders.AddAsync(order, cancellationToken);
+var orderRepository = unitOfWork.GetRepository<IOrderRepository>();
+var customerRepository = unitOfWork.GetRepository<ICustomerRepository>();
+
+await orderRepository.AddAsync(order, cancellationToken);
 customer.RecordOrder(order.Id);
-customers.Update(customer);
+customerRepository.Update(customer);
 
 await unitOfWork.SaveChangesAsync(cancellationToken); // both, or neither
 ```
+
+`GetRepository<TRepository>()` takes any repository interface: your own (`IProductRepository`) or the generic one (`IRepository<Product, Guid>`). It returns the scope's instance, the same one constructor injection would give, so the repositories and the unit of work share the scope's `DbContext`. It throws an `InvalidOperationException` when no repository is registered for the interface. Injecting repositories directly still works, for code that prefers it.
 
 The repositories and the unit of work are scoped (one per request in ASP.NET Core), as the `DbContext` is.
 

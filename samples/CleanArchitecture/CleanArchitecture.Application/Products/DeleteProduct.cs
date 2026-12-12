@@ -8,12 +8,12 @@ namespace CleanArchitecture.Application.Products;
 // False when there's no such product.
 public sealed record DeleteProductCommand(Guid Id) : ICommand<bool>;
 
-public sealed class DeleteProductCommandHandler(IProductRepository products, IUnitOfWork unitOfWork)
-    : ICommandHandler<DeleteProductCommand, bool>
+public sealed class DeleteProductCommandHandler(IUnitOfWork unitOfWork) : ICommandHandler<DeleteProductCommand, bool>
 {
     public async Task<bool> HandleAsync(DeleteProductCommand command, CancellationToken cancellationToken = default)
     {
-        var product = await products.GetByIdAsync(command.Id, cancellationToken);
+        var productRepository = unitOfWork.GetRepository<IProductRepository>();
+        var product = await productRepository.GetByIdAsync(command.Id, cancellationToken);
 
         if (product is null)
         {
@@ -21,7 +21,7 @@ public sealed class DeleteProductCommandHandler(IProductRepository products, IUn
         }
 
         // The database cascades the delete to the product's reviews.
-        products.Remove(product);
+        productRepository.Remove(product);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return true;

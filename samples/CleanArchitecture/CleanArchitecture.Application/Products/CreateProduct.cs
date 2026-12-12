@@ -8,12 +8,14 @@ namespace CleanArchitecture.Application.Products;
 // The new product's id, or null when the name is taken.
 public sealed record CreateProductCommand(string Name, decimal Price) : ICommand<Guid?>;
 
-public sealed class CreateProductCommandHandler(IProductRepository products, IUnitOfWork unitOfWork)
-    : ICommandHandler<CreateProductCommand, Guid?>
+// Handlers depend on the unit of work alone, and get the repositories they need from it.
+public sealed class CreateProductCommandHandler(IUnitOfWork unitOfWork) : ICommandHandler<CreateProductCommand, Guid?>
 {
     public async Task<Guid?> HandleAsync(CreateProductCommand command, CancellationToken cancellationToken = default)
     {
-        if (await products.NameExistsAsync(command.Name.Trim(), cancellationToken))
+        var productRepository = unitOfWork.GetRepository<IProductRepository>();
+
+        if (await productRepository.NameExistsAsync(command.Name.Trim(), cancellationToken))
         {
             return null;
         }
@@ -21,7 +23,7 @@ public sealed class CreateProductCommandHandler(IProductRepository products, IUn
         var product = Product.Create(command.Name, command.Price);
 
         // The repository stages the insert; the unit of work saves it.
-        await products.AddAsync(product, cancellationToken);
+        await productRepository.AddAsync(product, cancellationToken);
         await unitOfWork.SaveChangesAsync(cancellationToken);
 
         return product.Id;
