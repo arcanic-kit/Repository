@@ -18,8 +18,9 @@ builder.Services.AddInfrastructure(builder.Configuration.GetConnectionString("Pr
 // App-wide OpenTelemetry setup. The mediator's and the repositories' spans and metrics join it through their
 // AddTelemetry() calls. EF Core's instrumentation adds the SQL commands of the writes, so a request traces as
 // POST /products > Send CreateProductCommand > Handle CreateProductCommandHandler > SaveChanges AppDbContext > INSERT
-// (named after the statement with OTEL_SEMCONV_STABILITY_OPT_IN=database, which the AppHost sets; "main" without it);
-// the repositories' AddTelemetry() adds those of the Dapper reads: GET /products > ... > List ProductReadRepository > SELECT main.
+// (named after the statement with OTEL_SEMCONV_STABILITY_OPT_IN=database, which the launch profile and the AppHost set;
+// "main" without it); the repositories' AddTelemetry() adds those of the Dapper reads:
+// GET /products > ... > List ProductReadRepository > SELECT Product.
 // Exported over OTLP: run CleanArchitecture.AppHost and Aspire sets the OTEL_* environment variables (endpoint,
 // service name), so everything shows up in the Aspire dashboard. Run on its own, the API sends to the OTLP default
 // (localhost:4317), and the export fails quietly when nothing listens there.

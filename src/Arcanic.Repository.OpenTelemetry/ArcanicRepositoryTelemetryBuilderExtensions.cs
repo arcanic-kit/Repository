@@ -31,7 +31,7 @@ public static class ArcanicRepositoryTelemetryBuilderExtensions
     /// <c>out</c> or <c>in</c> parameters.
     /// </para>
     /// <para>
-    /// The SQL of the Dapper repositories becomes client spans under these (<c>SELECT main</c>), unless
+    /// The SQL of the Dapper repositories becomes client spans under these (<c>SELECT Customer</c>), unless
     /// <see cref="ArcanicRepositoryTelemetryOptions.EnableSqlTracing"/> is off. EF Core's SQL is traced by its own
     /// instrumentation, which the application adds (<c>AddEntityFrameworkCoreInstrumentation()</c>).
     /// </para>

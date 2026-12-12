@@ -8,7 +8,8 @@
       "launchUrl": "scalar/v1",
       "applicationUrl": "http://localhost:5190",
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "OTEL_SEMCONV_STABILITY_OPT_IN": "database"
       }
     }
   }

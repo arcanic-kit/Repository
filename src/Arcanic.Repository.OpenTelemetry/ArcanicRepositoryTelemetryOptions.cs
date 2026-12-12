@@ -13,7 +13,8 @@ public class ArcanicRepositoryTelemetryOptions
 
     /// <summary>
     /// Gets or sets whether, with <see cref="EnableTracing"/>, the SQL commands the Dapper repositories run are traced
-    /// too: a client span per command (<c>SELECT main</c>), with the command's text but never its parameter values.
+    /// too: a client span per command (<c>SELECT Customer</c>), with the command's text without its values: literals
+    /// become <c>?</c>, comments are dropped, and parameter values were never in it.
     /// Defaults to <see langword="true"/>.
     /// </summary>
     /// <remarks>

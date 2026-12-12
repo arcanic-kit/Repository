@@ -6,8 +6,9 @@ namespace Arcanic.Repository.Diagnostics;
 
 /// <summary>
 /// Client spans for the SQL commands repositories run themselves (Dapper's), following OpenTelemetry's database
-/// semantic conventions: <c>SELECT main</c>, with <c>db.system.name</c>, <c>db.namespace</c>, <c>db.operation.name</c>
-/// and <c>db.query.text</c>, the command's text with its parameter names, never their values.
+/// semantic conventions: <c>SELECT Customer</c>, with <c>db.system.name</c>, <c>db.namespace</c>,
+/// <c>db.operation.name</c>, <c>db.collection.name</c> and <c>db.query.text</c>, the command's text without its values
+/// (<see cref="SqlStatement"/>).
 /// </summary>
 /// <remarks>
 /// Check <see cref="IsEnabled"/> first and reach <see cref="TraceAsync{T}"/> from a separate method, so nothing is
@@ -18,14 +19,13 @@ internal static class SqlTelemetry
     internal const string SystemNameTag = "db.system.name";
     internal const string NamespaceTag = "db.namespace";
     internal const string OperationNameTag = "db.operation.name";
+    internal const string CollectionNameTag = "db.collection.name";
     internal const string QueryTextTag = "db.query.text";
 
     // Created without a version, like the repository source.
     internal static readonly ActivitySource ActivitySource = new(ArcanicRepositoryDiagnostics.SqlActivitySourceName);
 
     private static readonly ConcurrentDictionary<Type, string> SystemNames = new();
-
-    private static readonly string[] Operations = ["SELECT", "INSERT", "UPDATE", "DELETE", "MERGE"];
 
     internal static bool IsEnabled => ActivitySource.HasListeners();
 
@@ -50,20 +50,11 @@ internal static class SqlTelemetry
 
     private static Activity? Start(DbConnection connection, string sql)
     {
-        var operation = OperationOf(sql);
+        var statement = SqlStatement.Parse(sql);
         var database = connection.Database;
         var systemName = SystemNames.GetOrAdd(connection.GetType(), SystemNameOf);
 
-        // {db.operation.name} {db.namespace}, or whichever of the two is known, or the database system.
-        var name = (operation, string.IsNullOrEmpty(database)) switch
-        {
-            (not null, false) => operation + " " + database,
-            (not null, true) => operation,
-            (null, false) => database,
-            (null, true) => systemName,
-        };
-
-        var activity = ActivitySource.StartActivity(name, ActivityKind.Client);
+        var activity = ActivitySource.StartActivity(SpanName(statement, database, systemName), ActivityKind.Client);
 
         if (activity is { IsAllDataRequested: true })
         {
@@ -74,37 +65,35 @@ internal static class SqlTelemetry
                 activity.SetTag(NamespaceTag, database);
             }
 
-            if (operation is not null)
+            if (statement.Operation is not null)
             {
-                activity.SetTag(OperationNameTag, operation);
+                activity.SetTag(OperationNameTag, statement.Operation);
             }
 
-            activity.SetTag(QueryTextTag, sql);
+            if (statement.Collection is not null)
+            {
+                activity.SetTag(CollectionNameTag, statement.Collection);
+            }
+
+            activity.SetTag(QueryTextTag, statement.QueryText);
         }
 
         return activity;
     }
 
-    // The command's first keyword, when it's one of the single operations the conventions name.
-    internal static string? OperationOf(string sql)
+    // {db.operation.name} {target}, the target being the table or else the database; whichever of the two is known;
+    // or the database system.
+    internal static string SpanName(SqlStatement statement, string? database, string systemName)
     {
-        var text = sql.AsSpan().TrimStart();
-        var length = 0;
-        while (length < text.Length && char.IsAsciiLetter(text[length]))
-        {
-            length++;
-        }
+        var target = statement.Collection ?? (string.IsNullOrEmpty(database) ? null : database);
 
-        var keyword = text[..length];
-        foreach (var operation in Operations)
+        return (statement.Operation, target) switch
         {
-            if (keyword.Equals(operation, StringComparison.OrdinalIgnoreCase))
-            {
-                return operation;
-            }
-        }
-
-        return null;
+            ({ } operation, { }) => operation + " " + target,
+            ({ } operation, null) => operation,
+            (null, { }) => target,
+            (null, null) => systemName,
+        };
     }
 
     // The conventions' db.system.name of the common ADO.NET providers, from the connection type, which the core

@@ -154,10 +154,11 @@ public sealed class OpenTelemetryIntegrationTests : IDisposable
         // Assert
         var repositorySpan = Assert.Single(_spans, static span => span.DisplayName == "ListNumbers OrderDapperReadRepository");
         var sqlSpan = Assert.Single(_spans, static span => span.Source.Name == ArcanicRepositoryDiagnostics.SqlActivitySourceName);
-        Assert.Equal("SELECT main", sqlSpan.DisplayName);
+        Assert.Equal("SELECT Order", sqlSpan.DisplayName);
         Assert.Equal(ActivityKind.Client, sqlSpan.Kind);
         Assert.Equal(repositorySpan.SpanId, sqlSpan.ParentSpanId);
         Assert.Equal("sqlite", sqlSpan.GetTagItem("db.system.name"));
+        Assert.Equal("Order", sqlSpan.GetTagItem("db.collection.name"));
         Assert.Equal("SELECT Number FROM \"Order\" ORDER BY Number", sqlSpan.GetTagItem("db.query.text"));
     }
 

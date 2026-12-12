@@ -21,7 +21,7 @@ public static class ArcanicRepositoryDiagnostics
 
     /// <summary>
     /// The name of the <see cref="System.Diagnostics.ActivitySource"/> that emits a client span for every SQL command a
-    /// Dapper repository runs (<c>SELECT main</c>), following OpenTelemetry's database semantic conventions. EF Core's
+    /// Dapper repository runs (<c>SELECT Customer</c>), following OpenTelemetry's database semantic conventions. EF Core's
     /// commands aren't on it: its own instrumentation traces them.
     /// </summary>
     /// <remarks>

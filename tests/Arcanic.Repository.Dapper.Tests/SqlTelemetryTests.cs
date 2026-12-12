@@ -37,12 +37,13 @@ public sealed class SqlTelemetryTests : IDisposable
 
         // Assert
         var span = Assert.Single(SqlSpans());
-        Assert.Equal("SELECT main", span.DisplayName);
+        Assert.Equal("SELECT Customer", span.DisplayName);
         Assert.Equal(ActivityKind.Client, span.Kind);
         Assert.Equal(parent.SpanId, span.ParentSpanId);
         Assert.Equal("sqlite", span.GetTagItem("db.system.name"));
         Assert.Equal("main", span.GetTagItem("db.namespace"));
         Assert.Equal("SELECT", span.GetTagItem("db.operation.name"));
+        Assert.Equal("Customer", span.GetTagItem("db.collection.name"));
         Assert.Equal("SELECT Name FROM Customer ORDER BY Name", span.GetTagItem("db.query.text"));
         Assert.Equal(ActivityStatusCode.Unset, span.Status);
     }
@@ -77,7 +78,7 @@ public sealed class SqlTelemetryTests : IDisposable
 
         // Assert: the write runs in the save, so its span is a child of the save's.
         var span = Assert.Single(SqlSpans());
-        Assert.Equal("INSERT main", span.DisplayName);
+        Assert.Equal("INSERT Customer", span.DisplayName);
         Assert.Equal("INSERT", span.GetTagItem("db.operation.name"));
         Assert.Equal(_telemetry.Span("SaveChanges SqliteConnection").SpanId, span.ParentSpanId);
     }
@@ -101,16 +102,72 @@ public sealed class SqlTelemetryTests : IDisposable
         Assert.Equal(typeof(SqliteException).FullName, span.GetTagItem("error.type"));
     }
 
+    [Fact]
+    public async Task CancelledCommand_IsNotAnError()
+    {
+        // Arrange: a first query opens the connection, so the cancellation reaches the command, inside its span.
+        await using var provider = _database.BuildDapperProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var customerReadRepository = scope.ServiceProvider.GetRequiredService<ICustomerReadRepository>();
+        await customerReadRepository.CountAsync(CancellationToken);
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        // Act
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => customerReadRepository.CountAsync(cancellation.Token));
+
+        // Assert
+        var spans = SqlSpans();
+        Assert.Equal(2, spans.Count);
+        Assert.Equal(ActivityStatusCode.Unset, spans[1].Status);
+        Assert.Null(spans[1].GetTagItem("error.type"));
+    }
+
     [Theory]
-    [InlineData("SELECT * FROM Customer", "SELECT")]
-    [InlineData("  \n insert INTO Customer VALUES (1)", "INSERT")]
-    [InlineData("Update Customer SET Name = 'Ada'", "UPDATE")]
-    [InlineData("DELETE FROM Customer", "DELETE")]
-    [InlineData("WITH c AS (SELECT 1) SELECT * FROM c", null)]
-    [InlineData("SELECTED", null)]
-    [InlineData("", null)]
-    public void OperationOf_NamesSingleOperationsOnly(string sql, string? operation) =>
-        Assert.Equal(operation, SqlTelemetry.OperationOf(sql));
+    [InlineData("SELECT Name FROM Customer WHERE Name = 'Ada'", "SELECT", "Customer", "SELECT Name FROM Customer WHERE Name = ?")]
+    [InlineData("  \n insert INTO \"Order\" (Id, Total) VALUES (1, 4.5)", "INSERT", "Order", "  \n insert INTO \"Order\" (Id, Total) VALUES (?, ?)")]
+    [InlineData("Update [dbo].[Customer] SET Name = N'O''Brien' WHERE Id = @id", "UPDATE", "dbo.Customer", "Update [dbo].[Customer] SET Name = ? WHERE Id = @id")]
+    [InlineData("UPDATE OR REPLACE Customer SET Name = :name", "UPDATE", "Customer", "UPDATE OR REPLACE Customer SET Name = :name")]
+    [InlineData("DELETE FROM `Customer` WHERE Id = $1", "DELETE", "Customer", "DELETE FROM `Customer` WHERE Id = $1")]
+    [InlineData("-- by id\nSELECT * FROM Customer WHERE Id = 0x2A", "SELECT", "Customer", "\nSELECT * FROM Customer WHERE Id = ?")]
+    [InlineData("SELECT /* 'Ada' */ * FROM Customer", "SELECT", "Customer", "SELECT  * FROM Customer")]
+    [InlineData("SELECT EXTRACT(YEAR FROM CreatedAt) FROM Customer", "SELECT", "Customer", "SELECT EXTRACT(YEAR FROM CreatedAt) FROM Customer")]
+    [InlineData("SELECT * FROM (SELECT Id FROM Customer) AS c JOIN Note ON 1 = 1", "SELECT", "Customer", "SELECT * FROM (SELECT Id FROM Customer) AS c JOIN Note ON ? = ?")]
+    [InlineData("WITH c AS (SELECT 1) SELECT * FROM c", null, "c", "WITH c AS (SELECT ?) SELECT * FROM c")]
+    [InlineData("SELECT $tag$it's$tag$, $$x$$, .5, 1e5", "SELECT", null, "SELECT ?, ?, ?, ?")]
+    [InlineData("SELECT 'unclosed", "SELECT", null, "SELECT ?")]
+    [InlineData("SELECTED", null, null, "SELECTED")]
+    [InlineData("", null, null, "")]
+    public void Parse_LeavesTheValuesOut(string sql, string? operation, string? collection, string queryText)
+    {
+        // Act
+        var statement = SqlStatement.Parse(sql);
+
+        // Assert
+        Assert.Equal(operation, statement.Operation);
+        Assert.Equal(collection, statement.Collection);
+        Assert.Equal(queryText, statement.QueryText);
+    }
+
+    [Fact]
+    public void Parse_NothingToLeaveOut_KeepsTheText()
+    {
+        // Arrange
+        const string Sql = "SELECT * FROM Customer WHERE Id = @id";
+
+        // Act & Assert: no copy.
+        Assert.Same(Sql, SqlStatement.Parse(Sql).QueryText);
+    }
+
+    [Theory]
+    [InlineData("SELECT", "Customer", "main", "SELECT Customer")]
+    [InlineData("SELECT", null, "main", "SELECT main")]
+    [InlineData("SELECT", null, "", "SELECT")]
+    [InlineData(null, "c", "main", "c")]
+    [InlineData(null, null, "main", "main")]
+    [InlineData(null, null, "", "sqlite")]
+    public void SpanName_IsTheOperationAndTheTableOrDatabase(string? operation, string? collection, string database, string name) =>
+        Assert.Equal(name, SqlTelemetry.SpanName(new SqlStatement(operation, collection, string.Empty), database, "sqlite"));
 
     [Fact]
     public void SystemNameOf_ProviderConnectionOrItsSubclass_NamesTheDatabase()

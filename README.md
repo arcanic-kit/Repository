@@ -387,7 +387,7 @@ Your repositories need nothing for it: every asynchronous method of a repository
 |------|------------|
 | `SaveChanges {Context}`: `IUnitOfWork.SaveChangesAsync`, named after the `DbContext` (or, with Dapper only, the connection type) | `arcanic.repository.context.type`, `arcanic.repository.save.entries_written` |
 | `{Operation} {Repository}`: every asynchronous repository method, returning a `Task` or a `ValueTask` | `arcanic.repository.operation`, `arcanic.repository.kind` (`Write` or `Read`), `arcanic.repository.type`, `arcanic.repository.aggregate.type` |
-| `{db.operation.name} {db.namespace}` (`SELECT main`): every SQL command of a Dapper repository, a client span | `db.system.name`, `db.namespace`, `db.operation.name`, `db.query.text` (the SQL with its parameter names, never their values) |
+| `{db.operation.name} {table}` (`SELECT Product`, or the database when no table is found): every SQL command of a Dapper repository, a client span | `db.system.name`, `db.namespace`, `db.operation.name`, `db.collection.name` (the first table the SQL names), `db.query.text` (the SQL without its values: literals become `?`, comments are dropped, parameters stay as `@name`) |
 
 The SQL spans nest under the repository's, or under `SaveChanges` for staged writes:
 
@@ -396,8 +396,8 @@ GET /products
 └─ Send ListProductsQuery
    └─ Handle ListProductsQueryHandler
       └─ List ProductReadRepository
-         ├─ SELECT main
-         └─ SELECT main
+         ├─ SELECT Product
+         └─ SELECT ProductReview
 ```
 
 🗄️ **The SQL:** the Dapper repositories trace the commands of their helpers (`QueryAsync`, `QuerySingleOrDefaultAsync`, `ExecuteScalarAsync`), of the built-in reads and of `Stage`, on the `Arcanic.Repository.Sql` source, following OpenTelemetry's database semantic conventions; commands you run yourself on `GetConnectionAsync()` aren't. EF Core's SQL comes from EF Core's own instrumentation, which your app adds (the sample uses `AddEntityFrameworkCoreInstrumentation()`). Most database drivers don't trace their commands (Microsoft.Data.Sqlite doesn't). If yours does, such as SqlClient's `AddSqlClientInstrumentation()` or Npgsql's `AddNpgsql()`, set `AddTelemetry(o => o.EnableSqlTracing = false)` to avoid two spans per command.
