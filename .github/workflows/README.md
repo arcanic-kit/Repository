@@ -7,6 +7,7 @@ This directory contains GitHub Actions workflows for the Arcanic.Repository proj
 ### 1. Build and Test Workflow (`build-and-test.yml`)
 
 **Triggers:**
+- Pushes to the `main` branch
 - Pull requests to the `main` branch
 
 **What it does:**

@@ -50,9 +50,9 @@ internal static class SqlTelemetry
 
     private static Activity? Start(DbConnection connection, string sql)
     {
-        var statement = SqlStatement.Parse(sql);
-        var database = connection.Database;
         var systemName = SystemNames.GetOrAdd(connection.GetType(), SystemNameOf);
+        var statement = SqlStatement.Parse(sql, systemName);
+        var database = connection.Database;
 
         var activity = ActivitySource.StartActivity(SpanName(statement, database, systemName), ActivityKind.Client);
 

@@ -3,8 +3,8 @@
   <!-- The Arcanic.Repository.OpenTelemetry package carries its source generator (analyzers/dotnet/cs), so an app that
        installs the package gets the generator with nothing else to add. In this repository, tests and samples reference
        the project instead, and a project reference doesn't bring analyzers along: add the generator the way the package
-       does, so their project files read like an app's. (src/ has its own Directory.Build.targets, and no project there
-       references the OpenTelemetry project.) -->
+       does, so their project files read like an app's. (No project under src/ references the OpenTelemetry
+       project, so this adds nothing there.) -->
   <ItemGroup Condition="'@(ProjectReference->AnyHaveMetadataValue('Filename', 'Arcanic.Repository.OpenTelemetry'))' == 'true'">
     <ProjectReference Include="$(MSBuildThisFileDirectory)src\Arcanic.Repository.SourceGenerators\Arcanic.Repository.SourceGenerators.csproj"
                       OutputItemType="Analyzer"

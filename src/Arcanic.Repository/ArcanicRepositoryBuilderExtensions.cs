@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
@@ -157,18 +158,40 @@ public static class ArcanicRepositoryBuilderExtensions
 
     /// <summary>
     /// Registers a session (Dapper's own connection) that the unit of work saves through only when no other session is
-    /// chosen, before or after this call.
+    /// chosen, before or after this call. For add-on packages: applications call <c>UseDapper</c> or
+    /// <see cref="UseDbSession{TSession}(IArcanicRepositoryBuilder)"/>.
     /// </summary>
-    internal static IArcanicRepositoryBuilder UseFallbackDbSession<TSession>(this IArcanicRepositoryBuilder builder, Func<IServiceProvider, TSession> factory)
-        where TSession : class, IDbSession =>
-        builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped(factory), isFallback: true);
+    /// <typeparam name="TSession">The session type.</typeparam>
+    /// <param name="builder">The builder.</param>
+    /// <param name="factory">Creates the session of a scope, from the scope's services.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="InvalidOperationException">A fallback session of another type is already registered.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static IArcanicRepositoryBuilder UseFallbackDbSession<TSession>(this IArcanicRepositoryBuilder builder, Func<IServiceProvider, TSession> factory)
+        where TSession : class, IDbSession
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(factory);
+
+        return builder.UseDbSession(typeof(TSession), ServiceDescriptor.Scoped(factory), isFallback: true);
+    }
 
     /// <summary>
     /// Gives the read repositories a connection of their own, next to a session chosen by another call. A fallback
-    /// session already runs on it.
+    /// session already runs on it. For add-on packages: applications call <c>UseDapper</c>.
     /// </summary>
-    internal static IArcanicRepositoryBuilder UseReadConnection(this IArcanicRepositoryBuilder builder, Type connectionType, Func<IServiceProvider, DbConnection> connectionFactory)
+    /// <param name="builder">The builder.</param>
+    /// <param name="connectionType">The connection's type, which tells two registrations apart.</param>
+    /// <param name="connectionFactory">Creates the connection of a scope, from the scope's services.</param>
+    /// <returns>The builder.</returns>
+    /// <exception cref="InvalidOperationException">A read connection of another type is already registered.</exception>
+    [EditorBrowsable(EditorBrowsableState.Never)]
+    public static IArcanicRepositoryBuilder UseReadConnection(this IArcanicRepositoryBuilder builder, Type connectionType, Func<IServiceProvider, DbConnection> connectionFactory)
     {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(connectionType);
+        ArgumentNullException.ThrowIfNull(connectionFactory);
+
         DbSessionRegistration.Of(builder.Services).UseReadConnection(connectionType, connectionFactory);
         return builder;
     }

@@ -6,9 +6,6 @@
     <PackageTags>repository;repository-pattern;unit-of-work;entity-framework-core;efcore;dapper;opentelemetry;tracing;metrics;observability;source-generator;dotnet</PackageTags>
     <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers the library and its add-ons. -->
     <RootNamespace>Arcanic.Repository</RootNamespace>
-    <!-- Uses internals of Arcanic.Repository (its telemetry), and its generator writes code against
-         the instrumentation API of that package, so the package depends on exactly the same version (src/Directory.Build.targets). -->
-    <ExactProjectReferenceVersions>true</ExactProjectReferenceVersions>
   </PropertyGroup>
 
   <!-- Only the OpenTelemetry API and its DI hooks: the application chooses the SDK setup and exporters. -->

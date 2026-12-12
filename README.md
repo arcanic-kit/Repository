@@ -46,7 +46,7 @@ dotnet add package Arcanic.Repository.OpenTelemetry        # tracing and metrics
 | `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, `EfCoreReadRepository<TDbContext, TAggregate, TId>`, `UseEntityFrameworkCore<TDbContext>()` | `Arcanic.Repository`, `Microsoft.EntityFrameworkCore.Relational` |
 | `Arcanic.Repository.Dapper` | `DapperRepository<TAggregate, TId>`, `DapperReadRepository<TAggregate, TId>`, `UseDapper(...)` and its `DapperConfiguration` | `Arcanic.Repository`, `Dapper` |
 | `Arcanic.Repository.Dapper.Sqlite` | `UseDapperSqlite(connectionString)`, `AddSqliteTypeHandlers()`, `SqliteGuidTypeHandler` | `Arcanic.Repository.Dapper`, `Microsoft.Data.Sqlite` |
-| `Arcanic.Repository.OpenTelemetry` | `AddTelemetry()`: tracing and metrics | `Arcanic.Repository` (same version), `OpenTelemetry.Api.ProviderBuilderExtensions` |
+| `Arcanic.Repository.OpenTelemetry` | `AddTelemetry()`: tracing and metrics | `Arcanic.Repository`, `OpenTelemetry.Api.ProviderBuilderExtensions` |
 
 The EF Core and Dapper packages bring `Arcanic.Repository` with them: you never add it yourself.
 

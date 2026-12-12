@@ -49,7 +49,7 @@ public static class ArcanicRepositoryTelemetryBuilderExtensions
         var options = new ArcanicRepositoryTelemetryOptions();
         configure?.Invoke(options);
 
-        RepositoryTelemetry.RecordExceptionMessages = options.RecordExceptionMessages;
+        RepositoryInstrumentation.RecordExceptionMessages = options.RecordExceptionMessages;
 
         if (options.EnableTracing)
         {

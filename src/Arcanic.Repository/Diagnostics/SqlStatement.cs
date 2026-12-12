@@ -14,7 +14,8 @@ namespace Arcanic.Repository.Diagnostics;
 /// aren't in the text. Identifiers, quoted (<c>"Order"</c>, <c>[Order]</c>, <c>`Order`</c>) or not, are kept too.
 /// </para>
 /// <para>
-/// A scanner, not a parser: it knows the tokens every dialect shares, and the table is the first name after
+/// A scanner, not a parser: it knows the tokens every dialect shares, plus MySQL's (backslash escapes,
+/// double-quoted strings and <c>#</c> comments) when the connection is MySQL's. The table is the first name after
 /// <c>FROM</c>, <c>INTO</c>, <c>JOIN</c> or <c>UPDATE</c>, without its quotes (<c>"dbo"."Order"</c> gives
 /// <c>dbo.Order</c>). When it can't tell, the span gets less, never a value.
 /// </para>
@@ -37,9 +38,15 @@ internal readonly record struct SqlStatement(string? Operation, string? Collecti
     /// Reads <paramref name="sql"/>.
     /// </summary>
     /// <param name="sql">The command's text.</param>
+    /// <param name="systemName">
+    /// The database's <c>db.system.name</c>. With <c>mysql</c>, MySQL's default syntax applies: a backslash escapes a
+    /// character in a string, <c>"Ada"</c> is a string rather than a name, and <c>#</c> starts a comment.
+    /// </param>
     /// <returns>Its operation, table and text without values. The text is <paramref name="sql"/> itself when there's nothing to leave out.</returns>
-    public static SqlStatement Parse(string sql)
+    public static SqlStatement Parse(string sql, string? systemName = null)
     {
+        var mySql = systemName == "mysql";
+
         StringBuilder? sanitized = null; // created at the first value or comment
         var copied = 0; // sql[copied..] isn't in sanitized yet
 
@@ -65,7 +72,7 @@ internal readonly record struct SqlStatement(string? Operation, string? Collecti
                 continue;
             }
 
-            if (c == '-' && At(sql, index + 1) == '-')
+            if ((c == '-' && At(sql, index + 1) == '-') || (mySql && c == '#'))
             {
                 var end = sql.IndexOf('\n', index);
                 Replace(index, end < 0 ? sql.Length : end, CommentReplacement(index));
@@ -82,9 +89,9 @@ internal readonly record struct SqlStatement(string? Operation, string? Collecti
                 continue;
             }
 
-            if (c == '\'')
+            if (c == '\'' || (mySql && c == '"'))
             {
-                index = ReplaceValue(index, EndOfString(sql, index));
+                index = ReplaceValue(index, EndOfString(sql, index, backslashEscapes: mySql));
                 continue;
             }
 
@@ -131,10 +138,10 @@ internal readonly record struct SqlStatement(string? Operation, string? Collecti
             {
                 var end = EndOfName(sql, index, out var name);
 
-                // A prefixed string literal: N'Ada', E'Ada', X'2A', B'101'.
+                // A prefixed string literal: N'Ada', X'2A', B'101', and PostgreSQL's E'it\'s', whose backslash escapes.
                 if (end == index + 1 && At(sql, end) == '\'' && c is 'N' or 'n' or 'E' or 'e' or 'X' or 'x' or 'B' or 'b')
                 {
-                    index = ReplaceValue(index, EndOfString(sql, end));
+                    index = ReplaceValue(index, EndOfString(sql, end, backslashEscapes: mySql || c is 'E' or 'e'));
                     continue;
                 }
 
@@ -243,15 +250,24 @@ internal readonly record struct SqlStatement(string? Operation, string? Collecti
         return null;
     }
 
-    // The end of the string literal opened at start; '' is an escaped quote. An unclosed literal runs to the end.
-    private static int EndOfString(string sql, int start)
+    // The end of the string literal opened by the quote at start; a doubled quote is an escaped one, and so is a
+    // backslash and the character after it with backslashEscapes (MySQL, PostgreSQL's E''). An unclosed literal runs
+    // to the end.
+    private static int EndOfString(string sql, int start, bool backslashEscapes)
     {
+        var quote = sql[start];
         var index = start + 1;
         while (index < sql.Length)
         {
-            if (sql[index] == '\'')
+            if (backslashEscapes && sql[index] == '\\')
             {
-                if (At(sql, index + 1) != '\'')
+                index += 2;
+                continue;
+            }
+
+            if (sql[index] == quote)
+            {
+                if (At(sql, index + 1) != quote)
                 {
                     return index + 1;
                 }

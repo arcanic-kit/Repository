@@ -28,7 +28,6 @@
   </Folder>
   <Folder Name="/src/">
     <File Path="src/Directory.Build.props" />
-    <File Path="src/Directory.Build.targets" />
     <Project Path="src/Arcanic.Repository.Abstractions/Arcanic.Repository.Abstractions.csproj" />
     <Project Path="src/Arcanic.Repository/Arcanic.Repository.csproj" />
     <Project Path="src/Arcanic.Repository.EntityFrameworkCore/Arcanic.Repository.EntityFrameworkCore.csproj" />

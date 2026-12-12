@@ -160,6 +160,38 @@ public sealed class SqlTelemetryTests : IDisposable
     }
 
     [Theory]
+    [InlineData("SELECT * FROM Customer WHERE Name = 'it\\'s secret'", "Customer", "SELECT * FROM Customer WHERE Name = ?")]
+    [InlineData("UPDATE Customer SET Name = 'a\\\\' WHERE Id = 2", "Customer", "UPDATE Customer SET Name = ? WHERE Id = ?")]
+    [InlineData("SELECT * FROM Customer WHERE Name = \"Ada\"", "Customer", "SELECT * FROM Customer WHERE Name = ?")]
+    [InlineData("SELECT * FROM Customer WHERE Name = \"say \\\"hi\\\"\"", "Customer", "SELECT * FROM Customer WHERE Name = ?")]
+    [InlineData("SELECT * FROM `Customer` # by 'Ada' and secret\nWHERE Id = 1", "Customer", "SELECT * FROM `Customer` \nWHERE Id = ?")]
+    [InlineData("SELECT * FROM Customer WHERE Name = N'it\\'s secret'", "Customer", "SELECT * FROM Customer WHERE Name = ?")]
+    public void Parse_MySql_LeavesTheValuesOutOfItsSyntax(string sql, string collection, string queryText)
+    {
+        // Act
+        var statement = SqlStatement.Parse(sql, "mysql");
+
+        // Assert
+        Assert.Equal(collection, statement.Collection);
+        Assert.Equal(queryText, statement.QueryText);
+    }
+
+    [Theory]
+    [InlineData("SELECT E'it\\'s secret' FROM Customer", "Customer", "SELECT ? FROM Customer")]
+    [InlineData("SELECT 'C:\\' FROM Customer", "Customer", "SELECT ? FROM Customer")]
+    [InlineData("SELECT \"Name\" FROM Customer", "Customer", "SELECT \"Name\" FROM Customer")]
+    [InlineData("SELECT * FROM #Customer", "#Customer", "SELECT * FROM #Customer")]
+    public void Parse_OtherDatabases_KeepStandardSyntax(string sql, string collection, string queryText)
+    {
+        // Act: a backslash escapes only in E'' strings, "Name" is a name, and #Customer a SQL Server temporary table.
+        var statement = SqlStatement.Parse(sql, "postgresql");
+
+        // Assert
+        Assert.Equal(collection, statement.Collection);
+        Assert.Equal(queryText, statement.QueryText);
+    }
+
+    [Theory]
     [InlineData("SELECT", "Customer", "main", "SELECT Customer")]
     [InlineData("SELECT", null, "main", "SELECT main")]
     [InlineData("SELECT", null, "", "SELECT")]

@@ -1,6 +1,9 @@
 name: Build and Test
 
 on:
+  # Every push to main, not only pull requests: commits often land on main directly.
+  push:
+    branches: [ main ]
   pull_request:
     branches: [ main ]
 

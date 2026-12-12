@@ -1,14 +1,16 @@
 using System.ComponentModel;
+using System.Data.Common;
 
 namespace Arcanic.Repository.Diagnostics;
 
 /// <summary>
-/// Infrastructure for the tracing decorators the source generator of <c>Arcanic.Repository.OpenTelemetry</c> writes into
-/// the project that holds the repositories. Not meant to be called from application code.
+/// Infrastructure for the add-on packages (<c>Arcanic.Repository.OpenTelemetry</c>, <c>Arcanic.Repository.Dapper</c>) and
+/// the tracing decorators the OpenTelemetry package's source generator writes into the project that holds the
+/// repositories. Not meant to be called from application code.
 /// </summary>
 /// <remarks>
-/// The generated code calls these members and the OpenTelemetry package depends on the exact version of this package
-/// it was built with, so they can change in any release.
+/// Public, so the add-ons and the generated code use no internals and depend on this package's version or any later
+/// one: change these members like any public API, only by adding to them.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class RepositoryInstrumentation
@@ -58,6 +60,44 @@ public static class RepositoryInstrumentation
         ArgumentNullException.ThrowIfNull(decorate);
 
         RepositoryDecorators.Register(serviceType, repositoryType, decorate);
+    }
+
+    /// <summary>
+    /// Gets or sets whether span statuses and exception events include <see cref="Exception.Message"/>, which may
+    /// contain user input and, from a database, values of the rows. Process-wide, like the activity source itself:
+    /// <c>AddTelemetry</c> sets it from its options.
+    /// </summary>
+    public static bool RecordExceptionMessages
+    {
+        get => RepositoryTelemetry.RecordExceptionMessages;
+        set => RepositoryTelemetry.RecordExceptionMessages = value;
+    }
+
+    /// <summary>
+    /// <see langword="true"/> when a listener is subscribed to the SQL source
+    /// (<see cref="ArcanicRepositoryDiagnostics.SqlActivitySourceName"/>), so a command must go through
+    /// <see cref="TraceSqlAsync"/>. Otherwise run it as it is: nothing is allocated for telemetry.
+    /// </summary>
+    public static bool IsSqlEnabled => SqlTelemetry.IsEnabled;
+
+    /// <summary>
+    /// Runs a SQL command in a client span named after its operation and table (<c>SELECT Customer</c>), with the
+    /// database's attributes and the command's text without its values. An exception marks the span as failed, unless
+    /// it's the cancellation <paramref name="cancellationToken"/> requested.
+    /// </summary>
+    /// <typeparam name="T">The command's result.</typeparam>
+    /// <param name="connection">The connection the command runs on, which names the database and its system.</param>
+    /// <param name="sql">The command's text.</param>
+    /// <param name="run">Runs the command.</param>
+    /// <param name="cancellationToken">The token the command runs with.</param>
+    /// <returns>The command's result.</returns>
+    public static Task<T> TraceSqlAsync<T>(DbConnection connection, string sql, Func<Task<T>> run, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        ArgumentNullException.ThrowIfNull(sql);
+        ArgumentNullException.ThrowIfNull(run);
+
+        return SqlTelemetry.TraceAsync(connection, sql, run, cancellationToken);
     }
 }
 
