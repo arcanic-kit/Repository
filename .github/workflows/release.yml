@@ -1,0 +1,187 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'  # Trigger on version tags like v11.0.0 or v11.0.0-beta.1
+  workflow_dispatch:  # Allow manual triggering
+    inputs:
+      version:
+        description: 'Version to release (e.g., 11.0.0 or 11.0.0-beta.1)'
+        required: true
+        type: string
+
+# GITHUB_TOKEN needs write access to create the release/tag and push to GitHub Packages.
+# id-token: write lets the job request a GitHub OIDC token for NuGet Trusted Publishing.
+permissions:
+  contents: write
+  packages: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # The 'release' environment gates publishing (protection rules, deployment
+    # tag/branch rules) and is matched by the NuGet trusted publishing policy.
+    environment: release
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+      with:
+        fetch-depth: 0  # Full history for the main-branch ancestry check
+
+    # The SDK is pinned by global.json; the 10.0 runtime is installed
+    # so the tests run against every target framework.
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Determine version
+      id: version
+      env:
+        # Passed through env (not interpolated into the script) to avoid script injection.
+        INPUT_VERSION: ${{ inputs.version }}
+      run: |
+        if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+          VERSION="$INPUT_VERSION"
+        else
+          VERSION="${GITHUB_REF_NAME#v}"
+        fi
+
+        if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+          echo "::error::'$VERSION' is not a valid SemVer version (expected e.g. 11.0.0 or 11.0.0-beta.1)"
+          exit 1
+        fi
+
+        # AssemblyVersion/FileVersion must be numeric: strip any prerelease suffix.
+        NUMERIC="${VERSION%%-*}"
+
+        {
+          echo "VERSION=$VERSION"
+          echo "NUMERIC=$NUMERIC"
+          if [[ "$VERSION" == *-* ]]; then echo "PRERELEASE=true"; else echo "PRERELEASE=false"; fi
+        } >> "$GITHUB_OUTPUT"
+        echo "Package version: $VERSION (assembly $NUMERIC.0)"
+
+    - name: Verify commit is on main
+      run: |
+        if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          echo "::error::Releases must be built from a commit on main ($GITHUB_SHA is not)."
+          exit 1
+        fi
+
+    - name: Restore dependencies
+      run: dotnet restore Arcanic.Repository.slnx
+
+    - name: Build solution
+      run: |
+        dotnet build Arcanic.Repository.slnx \
+          --configuration Release \
+          --no-restore \
+          -p:Version=${{ steps.version.outputs.VERSION }} \
+          -p:AssemblyVersion=${{ steps.version.outputs.NUMERIC }}.0 \
+          -p:FileVersion=${{ steps.version.outputs.NUMERIC }}.0
+
+    # Microsoft Testing Platform mode (enabled in global.json); coverage via coverlet.MTP.
+    - name: Run tests
+      run: |
+        dotnet test --solution Arcanic.Repository.slnx \
+          --configuration Release \
+          --no-build \
+          --results-directory ./coverage \
+          --coverlet \
+          --coverlet-output-format cobertura
+
+    # Only src/ projects are packable (see Directory.Build.props). Pack also runs
+    # package validation (the API is the same across target frameworks).
+    - name: Create packages
+      run: |
+        rm -rf ./packages
+        dotnet pack Arcanic.Repository.slnx \
+          --configuration Release \
+          --no-build \
+          --output ./packages \
+          -p:Version=${{ steps.version.outputs.VERSION }}
+
+    - name: List package contents
+      run: |
+        for pkg in ./packages/*.nupkg ./packages/*.snupkg; do
+          echo "== $(basename "$pkg")"
+          unzip -l "$pkg" | grep -E '\.(dll|pdb)$' || echo "   (no dll/pdb)"
+        done
+
+    - name: Upload packages as artifacts
+      uses: actions/upload-artifact@v7
+      with:
+        name: nuget-packages-${{ steps.version.outputs.VERSION }}
+        path: |
+          ./packages/*.nupkg
+          ./packages/*.snupkg
+        retention-days: 90
+
+    - name: Publish to GitHub Packages
+      run: |
+        dotnet nuget push "./packages/*.nupkg" \
+          --source "https://nuget.pkg.github.com/${{ github.repository_owner }}/index.json" \
+          --api-key "${{ secrets.GITHUB_TOKEN }}" \
+          --skip-duplicate
+
+    - name: Create GitHub Release
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        VERSION: ${{ steps.version.outputs.VERSION }}
+        PRERELEASE: ${{ steps.version.outputs.PRERELEASE }}
+      run: |
+        TAG="v$VERSION"
+        NOTES=".github/release-notes/$TAG.md"
+
+        args=(--title "Release $VERSION" --target "$GITHUB_SHA")
+        if [ -f "$NOTES" ]; then
+          args+=(--notes-file "$NOTES")
+        else
+          echo "No $NOTES found; generating notes from merged PRs."
+          args+=(--generate-notes)
+        fi
+        if [ "$PRERELEASE" = "true" ]; then
+          args+=(--prerelease)
+        fi
+
+        if gh release view "$TAG" > /dev/null 2>&1; then
+          echo "Release $TAG already exists; skipping."
+        else
+          gh release create "$TAG" "${args[@]}" ./packages/*.nupkg ./packages/*.snupkg
+        fi
+
+    # NuGet Trusted Publishing: exchange the GitHub OIDC token for a short-lived
+    # (1 hour) NuGet API key, right before pushing. No long-lived API key is stored.
+    # Requires a trusted publishing policy on nuget.org for this repository and
+    # workflow file (release.yml), and the NUGET_USER secret (nuget.org profile name).
+    - name: NuGet login (OIDC)
+      id: nuget-login
+      uses: NuGet/login@v1
+      with:
+        user: ${{ secrets.NUGET_USER }}
+
+    # NuGet.org last: a published version can be unlisted but never replaced.
+    - name: Publish to NuGet.org
+      env:
+        NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+      run: |
+        dotnet nuget push "./packages/*.nupkg" \
+          --source https://api.nuget.org/v3/index.json \
+          --api-key "$NUGET_API_KEY" \
+          --skip-duplicate \
+          --timeout 300

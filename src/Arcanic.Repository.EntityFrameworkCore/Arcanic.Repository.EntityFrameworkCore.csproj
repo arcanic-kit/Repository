@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Arcanic.Repository.EntityFrameworkCore</PackageId>
+    <Description>The repository and unit of work patterns on Entity Framework Core: a base repository for aggregate roots, a DbContext-backed IUnitOfWork, and dependency injection registration with assembly scanning.</Description>
+    <PackageTags>repository;repository-pattern;unit-of-work;ddd;aggregate-root;entity-framework-core;efcore;clean-architecture;dotnet</PackageTags>
+    <!-- The public API lives in the Arcanic.Repository namespace, so a single using covers the abstractions and this package. -->
+    <RootNamespace>Arcanic.Repository</RootNamespace>
+  </PropertyGroup>
+
+  <!-- EF Core tracks the release line of each target framework (Directory.Packages.props). -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" />
+  </ItemGroup>
+
+  <!-- Only the DI abstractions are needed; the consuming application chooses the container.
+       From .NET 11 they ship in the shared framework, so the package is only referenced for net10.0. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Arcanic.Repository.Abstractions\Arcanic.Repository.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

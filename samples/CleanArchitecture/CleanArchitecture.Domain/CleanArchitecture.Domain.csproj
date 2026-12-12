@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The domain depends on the abstractions only: Entity, AggregateRoot and IRepository, no persistence technology. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\Arcanic.Repository.Abstractions\Arcanic.Repository.Abstractions.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,37 @@
+<Solution>
+  <Folder Name="/.github/" />
+  <Folder Name="/.github/workflows/">
+    <File Path=".github/workflows/build-and-test.yml" />
+    <File Path=".github/workflows/README.md" />
+    <File Path=".github/workflows/release.yml" />
+  </Folder>
+  <Folder Name="/.solution-items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+    <File Path="CLAUDE.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+  </Folder>
+  <Folder Name="/samples/">
+    <File Path="samples/Directory.Build.props" />
+  </Folder>
+  <Folder Name="/samples/CleanArchitecture/">
+    <Project Path="samples/CleanArchitecture/CleanArchitecture.Domain/CleanArchitecture.Domain.csproj" />
+    <Project Path="samples/CleanArchitecture/CleanArchitecture.Application/CleanArchitecture.Application.csproj" />
+    <Project Path="samples/CleanArchitecture/CleanArchitecture.Infrastructure/CleanArchitecture.Infrastructure.csproj" />
+    <Project Path="samples/CleanArchitecture/CleanArchitecture.WebApi/CleanArchitecture.WebApi.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <File Path="src/Directory.Build.props" />
+    <Project Path="src/Arcanic.Repository.Abstractions/Arcanic.Repository.Abstractions.csproj" />
+    <Project Path="src/Arcanic.Repository.EntityFrameworkCore/Arcanic.Repository.EntityFrameworkCore.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <File Path="tests/Directory.Build.props" />
+    <Project Path="tests/Arcanic.Repository.Abstractions.Tests/Arcanic.Repository.Abstractions.Tests.csproj" />
+    <Project Path="tests/Arcanic.Repository.EntityFrameworkCore.Tests/Arcanic.Repository.EntityFrameworkCore.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -1,0 +1,28 @@
+@baseUrl = http://localhost:5190
+
+### Create a product
+POST {{baseUrl}}/products
+Content-Type: application/json
+
+{ "name": "Mechanical keyboard", "price": 129.99 }
+
+### List products
+GET {{baseUrl}}/products
+
+### Get a product (replace the id)
+GET {{baseUrl}}/products/00000000-0000-0000-0000-000000000000
+
+### Change its price
+PUT {{baseUrl}}/products/00000000-0000-0000-0000-000000000000/price
+Content-Type: application/json
+
+{ "price": 99.99 }
+
+### Add a review: a new entity in the aggregate, inserted through Update
+POST {{baseUrl}}/products/00000000-0000-0000-0000-000000000000/reviews
+Content-Type: application/json
+
+{ "rating": 5, "comment": "Great switches." }
+
+### Delete it, with its reviews
+DELETE {{baseUrl}}/products/00000000-0000-0000-0000-000000000000

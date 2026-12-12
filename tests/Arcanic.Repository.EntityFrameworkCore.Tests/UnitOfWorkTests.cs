@@ -1,0 +1,107 @@
+using Arcanic.Repository.EntityFrameworkCore.Tests.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Arcanic.Repository.EntityFrameworkCore.Tests;
+
+public sealed class UnitOfWorkTests : IDisposable
+{
+    private readonly SqliteDatabase _database = new();
+
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    public void Dispose() => _database.Dispose();
+
+    [Fact]
+    public async Task SaveChangesAsync_ChangesInTwoRepositories_SavesBoth()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var products = scope.ServiceProvider.GetRequiredService<IProductRepository>();
+        var categories = scope.ServiceProvider.GetRequiredService<IRepository<Category, int>>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        var product = Product.Create("Laptop");
+        product.AddVariant("LAP-13");
+        await products.AddAsync(product, CancellationToken);
+        await categories.AddAsync(new Category("Computers"), CancellationToken);
+
+        // Act
+        var written = await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(3, written);
+        await using var verify = _database.CreateContext();
+        Assert.Equal(1, await verify.Set<Product>().CountAsync(CancellationToken));
+        Assert.Equal(1, await verify.Set<ProductVariant>().CountAsync(CancellationToken));
+        Assert.Equal(1, await verify.Set<Category>().CountAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_OneChangeFails_SavesNothing()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var products = scope.ServiceProvider.GetRequiredService<IProductRepository>();
+        var categories = scope.ServiceProvider.GetRequiredService<IRepository<Category, int>>();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        await categories.AddAsync(new Category("Tablets"), CancellationToken);
+        // Name is required: this insert fails, after the category's in the same transaction.
+        await products.AddAsync(CreateProductWithoutName(), CancellationToken);
+
+        // Act & Assert
+        await Assert.ThrowsAsync<DbUpdateException>(() => unitOfWork.SaveChangesAsync(CancellationToken));
+
+        await using var verify = _database.CreateContext();
+        Assert.False(await verify.Set<Category>().AnyAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_NothingStaged_ReturnsZero()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        // Act
+        var written = await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(0, written);
+    }
+
+    [Fact]
+    public async Task SaveChangesAsync_OtherScope_DoesNotSaveThisScopesChanges()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var staging = provider.CreateAsyncScope();
+        await using var saving = provider.CreateAsyncScope();
+        var categories = staging.ServiceProvider.GetRequiredService<IRepository<Category, int>>();
+        await categories.AddAsync(new Category("Phones"), CancellationToken);
+
+        // Act
+        var written = await saving.ServiceProvider.GetRequiredService<IUnitOfWork>().SaveChangesAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(0, written);
+    }
+
+    private ServiceProvider BuildProvider()
+    {
+        var services = _database.CreateServices();
+        services.AddArcanicRepository<ShopDbContext>().AddRepositoriesFromAssemblyContaining<UnitOfWorkTests>();
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
+    }
+
+    private static Product CreateProductWithoutName()
+    {
+        var product = Product.Create("placeholder");
+        product.Rename(null!);
+        return product;
+    }
+}

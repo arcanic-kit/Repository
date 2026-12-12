@@ -416,3 +416,8 @@ FodyWeavers.xsd
 *.msix
 *.msm
 *.msp
+
+# The sample's SQLite database, created on startup
+samples/**/*.db
+samples/**/*.db-shm
+samples/**/*.db-wal

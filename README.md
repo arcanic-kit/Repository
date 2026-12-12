@@ -1,1 +1,206 @@
-# Repository
+<p align="center">
+  <img src="https://raw.githubusercontent.com/arcanic-kit/Repository/main/assets/images/logo.png" alt="Arcanic Repository logo" width="140" />
+</p>
+
+<h1 align="center">Arcanic Repository</h1>
+
+<p align="center">
+  ✨ The repository and unit of work patterns for .NET aggregates —<br />
+  with a dependency-free domain layer and an Entity Framework Core implementation.
+</p>
+
+<p align="center">
+  <a href="https://www.nuget.org/packages/Arcanic.Repository.EntityFrameworkCore"><img src="https://img.shields.io/nuget/v/Arcanic.Repository.EntityFrameworkCore?style=for-the-badge&logo=nuget&logoColor=white&label=NuGet&color=8258E0" alt="NuGet version" /></a>
+  <a href="https://www.nuget.org/packages/Arcanic.Repository.EntityFrameworkCore"><img src="https://img.shields.io/nuget/dt/Arcanic.Repository.EntityFrameworkCore?style=for-the-badge&logo=nuget&logoColor=white&label=Downloads&color=9B45D6" alt="NuGet downloads" /></a>
+  <a href="https://github.com/arcanic-kit/Repository/actions/workflows/build-and-test.yml"><img src="https://img.shields.io/github/actions/workflow/status/arcanic-kit/Repository/build-and-test.yml?style=for-the-badge&logo=githubactions&logoColor=white&label=Build" alt="Build" /></a>
+  <a href="https://dotnet.microsoft.com"><img src="https://img.shields.io/badge/.NET-10%20%7C%2011-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt=".NET 10 | 11" /></a>
+  <a href="https://github.com/arcanic-kit/Repository/blob/main/LICENSE"><img src="https://img.shields.io/github/license/arcanic-kit/Repository?style=for-the-badge&color=B026B5" alt="MIT license" /></a>
+</p>
+
+## 🌟 Features
+
+- 🧱 **Domain building blocks**: `Entity<TId>` (identity equality) and `AggregateRoot<TId>`
+- 📚 **One repository per aggregate**: `IRepository<TAggregate, TId>`, extended with the queries each aggregate needs
+- 🧾 **Unit of work**: repositories only stage changes, and `IUnitOfWork.SaveChangesAsync` saves them all in one transaction
+- 🗄️ **Entity Framework Core**: derive from `EfCoreRepository<TDbContext, TAggregate, TId>` and write only your queries
+- 🌱 **Safe updates of aggregates**: new child entities with keys your domain generated are inserted, not taken for existing rows
+- 💉 **Dependency injection**: register every repository of an assembly in one call, as its class and each of its repository interfaces
+- 🪶 **A clean domain layer**: the abstractions package has no dependencies at all
+
+## 📦 Installation
+
+```bash
+dotnet add package Arcanic.Repository.Abstractions         # in the domain project
+dotnet add package Arcanic.Repository.EntityFrameworkCore  # in the infrastructure project
+```
+
+| Package | What it holds | Depends on |
+|---|---|---|
+| `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IUnitOfWork` | nothing |
+| `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, the EF Core unit of work, registration | the abstractions, `Microsoft.EntityFrameworkCore` |
+
+> 🎯 Targets **.NET 10** and **.NET 11**, with EF Core 10 and 11 respectively.
+>
+> 🔢 The major version follows .NET: **11.x** supports .NET 10 and 11.
+
+Every public type is in the `Arcanic.Repository` namespace, so one `using Arcanic.Repository;` covers both packages.
+
+## 🚀 Quick start
+
+### 1️⃣ Model the aggregate (domain)
+
+```csharp
+using Arcanic.Repository;
+
+public sealed class Product : AggregateRoot<Guid>
+{
+    private readonly List<ProductReview> _reviews = [];
+
+    private Product() { } // for EF Core
+
+    private Product(Guid id, string name, decimal price) : base(id)
+    {
+        Name = name;
+        Price = price;
+    }
+
+    public string Name { get; private set; } = string.Empty;
+    public decimal Price { get; private set; }
+    public IReadOnlyCollection<ProductReview> Reviews => _reviews;
+
+    public static Product Create(string name, decimal price) => new(Guid.NewGuid(), name, price);
+
+    public void ChangePrice(decimal price) => Price = price;
+
+    public void AddReview(int rating, string comment) => _reviews.Add(new ProductReview(Guid.NewGuid(), rating, comment));
+}
+
+public sealed class ProductReview : Entity<Guid> { /* ... */ }
+
+public interface IProductRepository : IRepository<Product, Guid>
+{
+    Task<Product?> GetWithReviewsAsync(Guid id, CancellationToken cancellationToken = default);
+}
+```
+
+### 2️⃣ Implement the repository (infrastructure)
+
+`GetByIdAsync`, `GetByIdUntrackedAsync`, `AddAsync`, `Update` and `Remove` come from the base class. Write only the aggregate's own queries, against `Set` or `DbContext`:
+
+```csharp
+using Arcanic.Repository;
+using Microsoft.EntityFrameworkCore;
+
+internal sealed class ProductRepository(AppDbContext dbContext)
+    : EfCoreRepository<AppDbContext, Product, Guid>(dbContext), IProductRepository
+{
+    public Task<Product?> GetWithReviewsAsync(Guid id, CancellationToken cancellationToken = default) =>
+        Set.Include(product => product.Reviews).FirstOrDefaultAsync(product => product.Id == id, cancellationToken);
+}
+```
+
+### 3️⃣ Register
+
+```csharp
+builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
+
+builder.Services
+    .AddArcanicRepository<AppDbContext>()                    // IUnitOfWork over AppDbContext
+    .AddRepositoriesFromAssemblyContaining<AppDbContext>();  // ProductRepository as IProductRepository and IRepository<Product, Guid>
+```
+
+Your application registers the `DbContext` itself (`AddDbContext`, Aspire's `AddNpgsqlDbContext`…); Arcanic.Repository adds the unit of work and the repositories on top of it.
+
+### 4️⃣ Use it (application)
+
+```csharp
+public sealed class AddProductReviewHandler(IProductRepository products, IUnitOfWork unitOfWork)
+{
+    public async Task<bool> HandleAsync(Guid productId, int rating, string comment, CancellationToken cancellationToken)
+    {
+        var product = await products.GetWithReviewsAsync(productId, cancellationToken);
+
+        if (product is null)
+        {
+            return false;
+        }
+
+        product.AddReview(rating, comment);
+
+        products.Update(product);                           // stages the new review as an insert
+        await unitOfWork.SaveChangesAsync(cancellationToken); // saves everything the scope staged, in one transaction
+
+        return true;
+    }
+}
+```
+
+## 🧾 How saving works
+
+A repository never saves. `AddAsync`, `Update` and `Remove` stage changes in the scope's `DbContext`. `IUnitOfWork.SaveChangesAsync` writes them all at once, in one transaction, so one operation can change several aggregates consistently:
+
+```csharp
+await orders.AddAsync(order, cancellationToken);
+customer.RecordOrder(order.Id);
+customers.Update(customer);
+
+await unitOfWork.SaveChangesAsync(cancellationToken); // both, or neither
+```
+
+The repositories and the unit of work are scoped (one per request in ASP.NET Core), as the `DbContext` is.
+
+## 🔄 Reading and updating
+
+| Method | Tracked | Use it to |
+|---|---|---|
+| `GetByIdAsync(id)` | ✅ | load a root you're going to change |
+| `GetByIdUntrackedAsync(id)` | ❌ | read a root without changing it (no change-tracking snapshot) |
+
+Both load the root only. Override them, or add a query like `GetWithReviewsAsync`, to include child collections.
+
+**Call `Update` after changing an aggregate.** For a **tracked** root, `Update` finds the entities newly added anywhere in the aggregate (its collections, their collections…) and stages them as new; changes to the entities already tracked are picked up by `SaveChangesAsync`. This matters when your domain generates keys, as `Guid.NewGuid()` does: EF Core takes an untracked entity whose key is already set for an existing row, and would send an `UPDATE` for a row that was never inserted. `Update` adds those entities first, so they're inserted.
+
+For a **detached** root (loaded untracked, or built from a request), `Update` attaches the whole graph as modified. Load the root tracked when the operation adds entities to it.
+
+Entities removed from a collection are deleted when the relationship is required: configure an aggregate's children with `IsRequired()` (a shadow foreign key is optional by default) and `OnDelete(DeleteBehavior.Cascade)`.
+
+Every member of `EfCoreRepository` is virtual, so a repository can change any of this for its aggregate.
+
+## 💉 Registration
+
+```csharp
+services
+    .AddArcanicRepository<AppDbContext>(configuration =>
+    {
+        configuration.RepositoryLifetime = ServiceLifetime.Scoped; // default; Transient also works, Singleton is rejected
+        configuration.IncludeInternalTypes = true;                // default: repositories are usually internal
+    })
+    .AddRepositoriesFromAssembly(typeof(AppDbContext).Assembly)  // or AddRepositoriesFromAssemblies / AddRepositoriesFromAssemblyContaining<T>
+    .AddRepository<LegacyOrderRepository>();                      // or one at a time
+```
+
+- Each repository is registered as its own class and as every interface it implements that is, or extends, `IRepository<TAggregate, TId>`. The interfaces resolve the class, so they share one instance per scope.
+- Registering a repository twice has no effect, and the first repository registered for an interface keeps it.
+- One `IUnitOfWork` is registered per application, over the `DbContext` of the first `AddArcanicRepository<TDbContext>` call.
+
+> ⚠️ Assembly scanning uses reflection, so it isn't trimming or Native AOT safe: the scanning methods carry `[RequiresUnreferencedCode]`. `AddRepository<T>` is annotated for the trimmer.
+
+## 🧪 Sample
+
+[`samples/CleanArchitecture`](samples/CleanArchitecture) is a Web API with a domain, an application layer on [Arcanic.Mediator](https://github.com/arcanic-kit/Mediator), and an infrastructure layer on SQLite:
+
+```bash
+dotnet run --project samples/CleanArchitecture/CleanArchitecture.WebApi
+# OpenAPI UI at http://localhost:5190/scalar/v1, requests in CleanArchitecture.WebApi.http
+```
+
+## 🧰 The Arcanic kit
+
+- [Arcanic.Result](https://github.com/arcanic-kit/Result): the result pattern
+- [Arcanic.Mediator](https://github.com/arcanic-kit/Mediator): commands, queries and events
+- [Arcanic.FluentValidation](https://github.com/arcanic-kit/FluentValidation): validation rules
+- [Arcanic.Endpoints](https://github.com/arcanic-kit/Endpoints): the REPR pattern for Minimal APIs
+
+## 📄 License
+
+MIT. See [LICENSE](LICENSE).

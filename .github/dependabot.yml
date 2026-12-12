@@ -1,0 +1,42 @@
+version: 2
+
+updates:
+  # NuGet packages, versioned centrally in Directory.Packages.props.
+  # EF Core (and Microsoft.Extensions.* on net10.0) are the only library dependencies; the rest are test and sample packages.
+  - package-ecosystem: nuget
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      test:
+        patterns:
+          - "coverlet.*"
+          - "xunit*"
+      ef-core-and-extensions:
+        patterns:
+          - "Microsoft.EntityFrameworkCore*"
+          - "Microsoft.Extensions.*"
+      arcanic:
+        patterns:
+          - "Arcanic.*"
+    ignore:
+      # Each target framework uses the EF Core and Microsoft.Extensions release line of its own .NET version
+      # (net10.0 -> 10.0.x, net11.0 -> 11.0.x), and Dependabot can't tell those lines apart.
+      # Major versions move only when a target framework is added.
+      - dependency-name: "Microsoft.EntityFrameworkCore*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "Microsoft.Extensions.*"
+        update-types: ["version-update:semver-major"]
+
+  # Action versions used in .github/workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: main
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns:
+          - "*"

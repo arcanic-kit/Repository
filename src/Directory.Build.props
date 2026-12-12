@@ -1,0 +1,59 @@
+<Project>
+
+  <!-- Repository-wide settings (nullable, warnings as errors, CI determinism, ...). -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- Common Package Information -->
+    <Authors>Intello Solutions</Authors>
+    <Company>Intello Solutions</Company>
+    <Copyright>Copyright © Intello Solutions $([System.DateTime]::UtcNow.Year)</Copyright>
+
+    <!-- Repository Information -->
+    <RepositoryType>git</RepositoryType>
+    <RepositoryUrl>https://github.com/arcanic-kit/Repository</RepositoryUrl>
+    <RepositoryBranch>main</RepositoryBranch>
+    <PackageProjectUrl>https://github.com/arcanic-kit/Repository</PackageProjectUrl>
+    <PackageReleaseNotes>https://github.com/arcanic-kit/Repository/releases</PackageReleaseNotes>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageIcon>logo.png</PackageIcon>
+
+    <!-- Packaging (packages are produced by an explicit `dotnet pack`, which also runs package validation) -->
+    <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+  </PropertyGroup>
+
+  <!-- Version used by local and PR builds; the release workflow overrides it with the tag version. -->
+  <PropertyGroup>
+    <VersionPrefix>11.0.0</VersionPrefix>
+  </PropertyGroup>
+
+  <!-- Fail pack on API differences between target frameworks. There is no baseline: pack doesn't compare the API
+       with a published version, so breaking changes are listed in the release notes instead. -->
+  <PropertyGroup>
+    <EnablePackageValidation>true</EnablePackageValidation>
+  </PropertyGroup>
+
+  <!-- The libraries don't claim trimming or Native AOT support (assembly scanning uses reflection, and EF Core itself
+       needs precompiled queries for AOT), but say so: the scanning entry points carry RequiresUnreferencedCode, so
+       publishing apps get a build warning. The analyzers (not IsAotCompatible, which would claim support) make an
+       unannotated reflection call fail the build. -->
+  <PropertyGroup>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <EnableAotAnalyzer>true</EnableAotAnalyzer>
+  </PropertyGroup>
+
+  <!-- Include logo and readme in all packages -->
+  <ItemGroup>
+    <None Include="$(MSBuildThisFileDirectory)\..\README.md" Pack="true" PackagePath="\" />
+    <None Include="$(MSBuildThisFileDirectory)\..\assets\images\logo.png" Pack="true" PackagePath="\" Condition="Exists('$(MSBuildThisFileDirectory)\..\assets\images\logo.png')" />
+  </ItemGroup>
+
+</Project>

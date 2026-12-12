@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Repositories run against SQLite in memory: real relational behavior (keys, cascades, transactions) without Docker. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Arcanic.Repository.EntityFrameworkCore\Arcanic.Repository.EntityFrameworkCore.csproj" />
+  </ItemGroup>
+
+</Project>

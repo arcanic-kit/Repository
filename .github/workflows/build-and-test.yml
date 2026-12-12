@@ -1,0 +1,58 @@
+name: Build and Test
+
+on:
+  pull_request:
+    branches: [ main ]
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v7
+
+    # The SDK is pinned by global.json; the 10.0 runtime is installed
+    # so the test project runs against every target framework.
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v6
+      with:
+        dotnet-version: |
+          10.0.x
+          11.0.x
+
+    - name: Restore dependencies
+      run: dotnet restore Arcanic.Repository.slnx
+
+    - name: Build
+      run: dotnet build Arcanic.Repository.slnx --configuration Release --no-restore
+
+    # Microsoft Testing Platform mode (enabled in global.json); coverage via coverlet.MTP.
+    - name: Test
+      run: |
+        dotnet test --solution Arcanic.Repository.slnx \
+          --configuration Release \
+          --no-build \
+          --results-directory ./coverage \
+          --coverlet \
+          --coverlet-output-format cobertura
+
+    - name: Pack (validation)
+      run: |
+        dotnet pack Arcanic.Repository.slnx \
+          --configuration Release \
+          --no-build \
+          --output ./packages
+
+    - name: Upload test results
+      uses: actions/upload-artifact@v7
+      if: always()
+      with:
+        name: test-results
+        path: ./coverage/**/*
+        retention-days: 30

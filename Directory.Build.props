@@ -1,0 +1,26 @@
+<Project>
+
+  <!-- Settings shared by every project in the repository (src, tests, samples).
+       Packaging metadata lives in src/Directory.Build.props, which imports this file. -->
+
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Code style from .editorconfig. The compiler reports unused usings (IDE0005) only for projects that generate
+         XML documentation, so every project does; tests and samples turn off the missing-comment warning (CS1591). -->
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+
+    <!-- Only projects under src/ are shipped; they opt back in. -->
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <!-- Deterministic, path-normalized builds on CI (required for reproducible SourceLink'd packages). -->
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+</Project>
