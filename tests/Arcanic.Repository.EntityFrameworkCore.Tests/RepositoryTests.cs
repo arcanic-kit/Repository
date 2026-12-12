@@ -43,54 +43,6 @@ public sealed class RepositoryTests : IDisposable
     }
 
     [Fact]
-    public async Task GetByIdUntrackedAsync_Existing_ReturnsDetachedRoot()
-    {
-        // Arrange
-        var product = await SeedProductAsync("Mouse");
-        await using var context = _database.CreateContext();
-        var repository = new ProductRepository(context);
-
-        // Act
-        var loaded = await repository.GetByIdUntrackedAsync(product.Id, CancellationToken);
-
-        // Assert
-        Assert.NotNull(loaded);
-        Assert.Equal("Mouse", loaded.Name);
-        Assert.Equal(EntityState.Detached, context.Entry(loaded).State);
-        Assert.Empty(context.ChangeTracker.Entries());
-    }
-
-    [Fact]
-    public async Task GetByIdUntrackedAsync_DatabaseGeneratedIntId_ReturnsRoot()
-    {
-        // Arrange
-        var category = await SeedCategoryAsync("Peripherals");
-        await using var context = _database.CreateContext();
-        var repository = new CategoryRepository(context);
-
-        // Act
-        var loaded = await repository.GetByIdUntrackedAsync(category.Id, CancellationToken);
-
-        // Assert
-        Assert.NotNull(loaded);
-        Assert.Equal("Peripherals", loaded.Name);
-    }
-
-    [Fact]
-    public async Task GetByIdUntrackedAsync_Missing_ReturnsNull()
-    {
-        // Arrange
-        await using var context = _database.CreateContext();
-        var repository = new CategoryRepository(context);
-
-        // Act
-        var loaded = await repository.GetByIdUntrackedAsync(404, CancellationToken);
-
-        // Assert
-        Assert.Null(loaded);
-    }
-
-    [Fact]
     public async Task AddAsync_NotSaved_PersistsNothing()
     {
         // Arrange
@@ -274,7 +226,7 @@ public sealed class RepositoryTests : IDisposable
         await using (var context = _database.CreateContext())
         {
             var repository = new CategoryRepository(context);
-            var loaded = await repository.GetByIdUntrackedAsync(category.Id, CancellationToken);
+            var loaded = await new CategoryReadRepository(context).GetByIdAsync(category.Id, CancellationToken);
             Assert.NotNull(loaded);
             loaded.Rename("Drives");
 

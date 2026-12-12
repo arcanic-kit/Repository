@@ -7,11 +7,13 @@ namespace CleanArchitecture.Application.Products;
 
 public sealed record GetProductByIdQuery(Guid Id) : IQuery<ProductDto?>;
 
+// Queries read through the read repository: nothing they load is tracked.
 public sealed class GetProductByIdQueryHandler(IUnitOfWork unitOfWork) : IQueryHandler<GetProductByIdQuery, ProductDto?>
 {
     public async Task<ProductDto?> HandleAsync(GetProductByIdQuery query, CancellationToken cancellationToken = default)
     {
-        var product = await unitOfWork.GetRepository<IProductRepository>().GetWithReviewsAsync(query.Id, cancellationToken);
+        var productReadRepository = unitOfWork.GetRepository<IProductReadRepository>();
+        var product = await productReadRepository.GetWithReviewsAsync(query.Id, cancellationToken);
 
         return product is null ? null : ProductDto.From(product);
     }

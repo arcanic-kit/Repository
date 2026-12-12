@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore.Metadata;
 namespace Arcanic.Repository;
 
 /// <summary>
-/// The Entity Framework Core implementation of <see cref="IRepository{TAggregate, TId}"/>. Derive from it, implement the
-/// aggregate's own repository interface, and write its queries against <see cref="DbContext"/> or <see cref="Set"/>.
+/// The Entity Framework Core implementation of <see cref="IRepository{TAggregate, TId}"/>, the write side of an aggregate.
+/// Derive from it, implement the aggregate's own repository interface, and write its queries against <see cref="DbContext"/>
+/// or <see cref="Set"/>. The read side derives from <see cref="EfCoreReadRepository{TDbContext, TAggregate, TId}"/>.
 /// </summary>
 /// <remarks>
 /// The repository only stages changes in the change tracker of <typeparamref name="TDbContext"/>; the
@@ -50,12 +51,6 @@ public abstract class EfCoreRepository<TDbContext, [DynamicallyAccessedMembers(E
     /// <remarks>Loads the root only, not its navigations: override it to include them.</remarks>
     public virtual async Task<TAggregate?> GetByIdAsync(TId id, CancellationToken cancellationToken = default) =>
         await Set.FindAsync([id], cancellationToken).ConfigureAwait(false);
-
-    // Untracked, so the change tracker keeps no snapshot of an entity nobody changes.
-    /// <inheritdoc />
-    /// <remarks>Loads the root only, not its navigations: override it to include them.</remarks>
-    public virtual async Task<TAggregate?> GetByIdUntrackedAsync(TId id, CancellationToken cancellationToken = default) =>
-        await Set.AsNoTracking().FirstOrDefaultAsync(aggregate => aggregate.Id.Equals(id), cancellationToken).ConfigureAwait(false);
 
     /// <inheritdoc />
     public virtual async Task AddAsync(TAggregate aggregate, CancellationToken cancellationToken = default)

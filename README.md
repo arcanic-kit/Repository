@@ -20,9 +20,9 @@
 ## 🌟 Features
 
 - 🧱 **Domain building blocks**: `Entity<TId>` (identity equality) and `AggregateRoot<TId>`
-- 📚 **One repository per aggregate**: `IRepository<TAggregate, TId>`, extended with the queries each aggregate needs
+- 📚 **A write side and a read side per aggregate**: `IRepository<TAggregate, TId>` for commands (tracked) and `IReadRepository<TAggregate, TId>` for queries (untracked), each extended with the queries the aggregate needs
 - 🧾 **Unit of work**: application services inject `IUnitOfWork` alone, get their repositories from it, and save everything they staged in one transaction
-- 🗄️ **Entity Framework Core**: derive from `EfCoreRepository<TDbContext, TAggregate, TId>` and write only your queries
+- 🗄️ **Entity Framework Core**: derive from `EfCoreRepository<TDbContext, TAggregate, TId>` or `EfCoreReadRepository<TDbContext, TAggregate, TId>` and write only your queries
 - 🌱 **Safe updates of aggregates**: new child entities with keys your domain generated are inserted, not taken for existing rows
 - 💉 **Dependency injection**: register every repository of an assembly in one call, as its class and each of its repository interfaces
 - 🪶 **A clean domain layer**: the abstractions package has no dependencies at all
@@ -36,8 +36,8 @@ dotnet add package Arcanic.Repository.EntityFrameworkCore  # in the infrastructu
 
 | Package | What it holds | Depends on |
 |---|---|---|
-| `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`) | nothing |
-| `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, the EF Core unit of work, registration | the abstractions, `Microsoft.EntityFrameworkCore` |
+| `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IReadRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`) | nothing |
+| `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, `EfCoreReadRepository<TDbContext, TAggregate, TId>`, the EF Core unit of work, registration | the abstractions, `Microsoft.EntityFrameworkCore` |
 
 > 🎯 Targets **.NET 10** and **.NET 11**, with EF Core 10 and 11 respectively.
 >
@@ -77,15 +77,22 @@ public sealed class Product : AggregateRoot<Guid>
 
 public sealed class ProductReview : Entity<Guid> { /* ... */ }
 
+// The write side, for commands: what it loads is tracked.
 public interface IProductRepository : IRepository<Product, Guid>
 {
     Task<Product?> GetWithReviewsAsync(Guid id, CancellationToken cancellationToken = default);
 }
+
+// The read side, for queries: what it returns is untracked.
+public interface IProductReadRepository : IReadRepository<Product, Guid>
+{
+    Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken = default);
+}
 ```
 
-### 2️⃣ Implement the repository (infrastructure)
+### 2️⃣ Implement the repositories (infrastructure)
 
-`GetByIdAsync`, `GetByIdUntrackedAsync`, `AddAsync`, `Update` and `Remove` come from the base class. Write only the aggregate's own queries, against `Set` or `DbContext`:
+`GetByIdAsync`, `AddAsync`, `Update` and `Remove` come from `EfCoreRepository`, and `GetByIdAsync`, `ExistsAsync` and `CountAsync` from `EfCoreReadRepository`. Write only the aggregate's own queries: against `Set` or `DbContext` on the write side, against `Query` (untracked) on the read side:
 
 ```csharp
 using Arcanic.Repository;
@@ -97,6 +104,13 @@ internal sealed class ProductRepository(AppDbContext dbContext)
     public Task<Product?> GetWithReviewsAsync(Guid id, CancellationToken cancellationToken = default) =>
         Set.Include(product => product.Reviews).FirstOrDefaultAsync(product => product.Id == id, cancellationToken);
 }
+
+internal sealed class ProductReadRepository(AppDbContext dbContext)
+    : EfCoreReadRepository<AppDbContext, Product, Guid>(dbContext), IProductReadRepository
+{
+    public async Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken = default) =>
+        await Query.OrderBy(product => product.Name).ToListAsync(cancellationToken);
+}
 ```
 
 ### 3️⃣ Register
@@ -106,7 +120,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connect
 
 builder.Services
     .AddArcanicRepository<AppDbContext>()                    // IUnitOfWork over AppDbContext
-    .AddRepositoriesFromAssemblyContaining<AppDbContext>();  // ProductRepository as IProductRepository and IRepository<Product, Guid>
+    .AddRepositoriesFromAssemblyContaining<AppDbContext>();  // ProductRepository and ProductReadRepository, as their interfaces
 ```
 
 Your application registers the `DbContext` itself (`AddDbContext`, Aspire's `AddNpgsqlDbContext`…); Arcanic.Repository adds the unit of work and the repositories on top of it.
@@ -138,6 +152,21 @@ public sealed class AddProductReviewHandler(IUnitOfWork unitOfWork)
 }
 ```
 
+Queries take the read repository from the unit of work the same way:
+
+```csharp
+public sealed class ListProductsHandler(IUnitOfWork unitOfWork)
+{
+    public async Task<IReadOnlyList<ProductDto>> HandleAsync(CancellationToken cancellationToken)
+    {
+        var productReadRepository = unitOfWork.GetRepository<IProductReadRepository>();
+        var products = await productReadRepository.ListAsync(cancellationToken);
+
+        return [.. products.Select(ProductDto.From)];
+    }
+}
+```
+
 ## 🧾 How saving works
 
 A repository never saves. `AddAsync`, `Update` and `Remove` stage changes in the scope's `DbContext`. `IUnitOfWork.SaveChangesAsync` writes them all at once, in one transaction, so one operation can change several aggregates consistently:
@@ -153,26 +182,30 @@ customerRepository.Update(customer);
 await unitOfWork.SaveChangesAsync(cancellationToken); // both, or neither
 ```
 
-`GetRepository<TRepository>()` takes any repository interface: your own (`IProductRepository`) or the generic one (`IRepository<Product, Guid>`). It returns the scope's instance, the same one constructor injection would give, so the repositories and the unit of work share the scope's `DbContext`. It throws an `InvalidOperationException` when no repository is registered for the interface. Injecting repositories directly still works, for code that prefers it.
+`GetRepository<TRepository>()` takes any repository interface, write or read: your own (`IProductRepository`, `IProductReadRepository`) or the generic ones (`IRepository<Product, Guid>`, `IReadRepository<Product, Guid>`). It returns the scope's instance, the same one constructor injection would give, so the repositories and the unit of work share the scope's `DbContext`. It throws an `InvalidOperationException` when no repository is registered for the interface. Injecting repositories directly still works, for code that prefers it.
 
 The repositories and the unit of work are scoped (one per request in ASP.NET Core), as the `DbContext` is.
 
 ## 🔄 Reading and updating
 
-| Method | Tracked | Use it to |
-|---|---|---|
-| `GetByIdAsync(id)` | ✅ | load a root you're going to change |
-| `GetByIdUntrackedAsync(id)` | ❌ | read a root without changing it (no change-tracking snapshot) |
+Each aggregate has two sides, and a command or a query picks the one it needs:
 
-Both load the root only. Override them, or add a query like `GetWithReviewsAsync`, to include child collections.
+| | Write side: `IRepository<TAggregate, TId>` | Read side: `IReadRepository<TAggregate, TId>` |
+|---|---|---|
+| Used by | commands, which change the aggregate | queries, which only read it |
+| Tracked | ✅ changes to what it loads are saved | ❌ no change-tracking snapshot, nothing saved |
+| Built-in members | `GetByIdAsync`, `AddAsync`, `Update`, `Remove` | `GetByIdAsync`, `ExistsAsync`, `CountAsync` |
+| EF Core base class | `EfCoreRepository` (`Set`, `DbContext`) | `EfCoreReadRepository` (`Query`, `DbContext`) |
+
+Both `GetByIdAsync` load the root only. Override them, or add a query like `GetWithReviewsAsync`, to include child collections. To change a root, load it through the write side: changing what the read side returned saves nothing.
 
 **Call `Update` after changing an aggregate.** For a **tracked** root, `Update` finds the entities newly added anywhere in the aggregate (its collections, their collections…) and stages them as new; changes to the entities already tracked are picked up by `SaveChangesAsync`. This matters when your domain generates keys, as `Guid.NewGuid()` does: EF Core takes an untracked entity whose key is already set for an existing row, and would send an `UPDATE` for a row that was never inserted. `Update` adds those entities first, so they're inserted.
 
-For a **detached** root (loaded untracked, or built from a request), `Update` attaches the whole graph as modified. Load the root tracked when the operation adds entities to it.
+For a **detached** root (read through the read side, or built from a request), `Update` attaches the whole graph as modified. Load the root tracked when the operation adds entities to it.
 
 Entities removed from a collection are deleted when the relationship is required: configure an aggregate's children with `IsRequired()` (a shadow foreign key is optional by default) and `OnDelete(DeleteBehavior.Cascade)`.
 
-Every member of `EfCoreRepository` is virtual, so a repository can change any of this for its aggregate.
+Every member of `EfCoreRepository` and `EfCoreReadRepository` is virtual, so a repository can change any of this for its aggregate.
 
 ## 💉 Registration
 
@@ -187,7 +220,7 @@ services
     .AddRepository<LegacyOrderRepository>();                      // or one at a time
 ```
 
-- Each repository is registered as its own class and as every interface it implements that is, or extends, `IRepository<TAggregate, TId>`. The interfaces resolve the class, so they share one instance per scope.
+- Each repository is registered as its own class and as every interface it implements that is, or extends, `IRepository<TAggregate, TId>` or `IReadRepository<TAggregate, TId>`. The interfaces resolve the class, so they share one instance per scope.
 - Registering a repository twice has no effect, and the first repository registered for an interface keeps it.
 - One `IUnitOfWork` is registered per application, over the `DbContext` of the first `AddArcanicRepository<TDbContext>` call.
 

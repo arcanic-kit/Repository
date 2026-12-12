@@ -13,7 +13,8 @@ public interface IUnitOfWork
     /// Gets a repository of the current scope, whose changes this unit of work saves.
     /// </summary>
     /// <typeparam name="TRepository">
-    /// The repository interface, such as <c>IProductRepository</c> or <c>IRepository&lt;Product, Guid&gt;</c>.
+    /// The repository interface: a write repository, such as <c>IProductRepository</c> or <c>IRepository&lt;Product, Guid&gt;</c>,
+    /// or a read repository, such as <c>IProductReadRepository</c> or <c>IReadRepository&lt;Product, Guid&gt;</c>.
     /// </typeparam>
     /// <returns>The repository.</returns>
     /// <exception cref="InvalidOperationException">No repository is registered for <typeparamref name="TRepository"/>.</exception>

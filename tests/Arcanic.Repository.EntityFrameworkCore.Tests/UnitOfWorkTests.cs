@@ -111,6 +111,28 @@ public sealed class UnitOfWorkTests : IDisposable
     }
 
     [Fact]
+    public async Task GetRepository_ReadRepository_ReadsWhatWasSaved()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var product = Product.Create("Switch");
+        await unitOfWork.GetRepository<IProductRepository>().AddAsync(product, CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Act
+        var productReadRepository = unitOfWork.GetRepository<IProductReadRepository>();
+        var exists = await productReadRepository.ExistsAsync(product.Id, CancellationToken);
+        var count = await unitOfWork.GetRepository<IReadRepository<Product, Guid>>().CountAsync(CancellationToken);
+
+        // Assert
+        Assert.True(exists);
+        Assert.Equal(1, count);
+        Assert.Same(productReadRepository, scope.ServiceProvider.GetRequiredService<IProductReadRepository>());
+    }
+
+    [Fact]
     public async Task GetRepository_SameScope_ReturnsTheScopesInstance()
     {
         // Arrange

@@ -113,6 +113,9 @@ public sealed class RegistrationTests : IDisposable
         Assert.IsType<ProductRepository>(scope.ServiceProvider.GetRequiredService<IProductRepository>());
         Assert.IsType<ProductRepository>(scope.ServiceProvider.GetRequiredService<IRepository<Product, Guid>>());
         Assert.IsType<CategoryRepository>(scope.ServiceProvider.GetRequiredService<IRepository<Category, int>>());
+        Assert.IsType<ProductReadRepository>(scope.ServiceProvider.GetRequiredService<IProductReadRepository>());
+        Assert.IsType<ProductReadRepository>(scope.ServiceProvider.GetRequiredService<IReadRepository<Product, Guid>>());
+        Assert.IsType<CategoryReadRepository>(scope.ServiceProvider.GetRequiredService<IReadRepository<Category, int>>());
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(IRepository));
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(AbstractCategoryRepository));
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(NotARepository));
@@ -173,7 +176,9 @@ public sealed class RegistrationTests : IDisposable
 
         // Assert
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(IProductRepository));
+        Assert.DoesNotContain(services, service => service.ServiceType == typeof(IProductReadRepository));
         Assert.Contains(services, service => service.ServiceType == typeof(IRepository<Category, int>));
+        Assert.Contains(services, service => service.ServiceType == typeof(IReadRepository<Category, int>));
     }
 
     [Fact]
@@ -207,6 +212,22 @@ public sealed class RegistrationTests : IDisposable
         Assert.Single(services, service => service.ServiceType == typeof(IProductRepository));
         Assert.Single(services, service => service.ServiceType == typeof(IRepository<Product, Guid>));
         Assert.DoesNotContain(services, service => service.ServiceType == typeof(IRepository<Category, int>));
+    }
+
+    [Fact]
+    public void AddRepository_ReadRepositoryClass_RegistersItAndItsInterfaces()
+    {
+        // Arrange
+        var services = _database.CreateServices();
+
+        // Act
+        services.AddArcanicRepository<ShopDbContext>().AddRepository<ProductReadRepository>();
+
+        // Assert
+        Assert.Single(services, service => service.ServiceType == typeof(ProductReadRepository));
+        Assert.Single(services, service => service.ServiceType == typeof(IProductReadRepository));
+        Assert.Single(services, service => service.ServiceType == typeof(IReadRepository<Product, Guid>));
+        Assert.DoesNotContain(services, service => service.ServiceType == typeof(IRepository<Product, Guid>));
     }
 
     [Fact]

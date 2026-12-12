@@ -2,12 +2,10 @@ using Arcanic.Repository;
 
 namespace CleanArchitecture.Domain.Products;
 
-// The product's repository: the operations every aggregate shares, plus the queries this one needs.
+// The write side of the product, for commands: what it loads is tracked, so the changes made to it are saved.
 public interface IProductRepository : IRepository<Product, Guid>
 {
     Task<Product?> GetWithReviewsAsync(Guid id, CancellationToken cancellationToken = default);
-
-    Task<IReadOnlyList<Product>> ListAsync(CancellationToken cancellationToken = default);
 
     Task<bool> NameExistsAsync(string name, CancellationToken cancellationToken = default);
 }

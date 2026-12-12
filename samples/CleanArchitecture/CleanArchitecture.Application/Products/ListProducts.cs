@@ -11,8 +11,9 @@ public sealed class ListProductsQueryHandler(IUnitOfWork unitOfWork) : IQueryHan
 {
     public async Task<IReadOnlyList<ProductDto>> HandleAsync(ListProductsQuery query, CancellationToken cancellationToken = default)
     {
-        var list = await unitOfWork.GetRepository<IProductRepository>().ListAsync(cancellationToken);
+        var productReadRepository = unitOfWork.GetRepository<IProductReadRepository>();
+        var products = await productReadRepository.ListAsync(cancellationToken);
 
-        return [.. list.Select(ProductDto.From)];
+        return [.. products.Select(ProductDto.From)];
     }
 }
