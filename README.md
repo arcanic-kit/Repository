@@ -35,6 +35,7 @@
 dotnet add package Arcanic.Repository.Abstractions         # in the domain project
 dotnet add package Arcanic.Repository.EntityFrameworkCore  # in the infrastructure project, for EF Core
 dotnet add package Arcanic.Repository.Dapper               # in the infrastructure project, for Dapper (alone or with EF Core)
+dotnet add package Arcanic.Repository.Dapper.Sqlite        # instead of the one above, for Dapper on SQLite
 dotnet add package Arcanic.Repository.OpenTelemetry        # tracing and metrics (optional)
 ```
 
@@ -43,7 +44,8 @@ dotnet add package Arcanic.Repository.OpenTelemetry        # tracing and metrics
 | `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IReadRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`) | nothing |
 | `Arcanic.Repository` | registration, the unit of work, `IDbSession` (the unit of work's link to the database) | the abstractions, `Microsoft.Extensions.DependencyInjection.Abstractions` |
 | `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, `EfCoreReadRepository<TDbContext, TAggregate, TId>`, `UseEntityFrameworkCore<TDbContext>()` | `Arcanic.Repository`, `Microsoft.EntityFrameworkCore.Relational` |
-| `Arcanic.Repository.Dapper` | `DapperRepository<TAggregate, TId>`, `DapperReadRepository<TAggregate, TId>`, `UseDapper(...)` | `Arcanic.Repository`, `Dapper` |
+| `Arcanic.Repository.Dapper` | `DapperRepository<TAggregate, TId>`, `DapperReadRepository<TAggregate, TId>`, `UseDapper(...)` and its `DapperConfiguration` | `Arcanic.Repository`, `Dapper` |
+| `Arcanic.Repository.Dapper.Sqlite` | `UseDapperSqlite(connectionString)`, `AddSqliteTypeHandlers()`, `SqliteGuidTypeHandler` | `Arcanic.Repository.Dapper`, `Microsoft.Data.Sqlite` |
 | `Arcanic.Repository.OpenTelemetry` | `AddTelemetry()`: tracing and metrics | `Arcanic.Repository` (same version), `OpenTelemetry.Api.ProviderBuilderExtensions` |
 
 The EF Core and Dapper packages bring `Arcanic.Repository` with them: you never add it yourself.
@@ -128,7 +130,8 @@ internal sealed class ProductReadRepository(AppDbContext dbContext)
 builder.Services.AddDbContext<AppDbContext>(options => options.UseSqlite(connectionString));
 
 builder.Services
-    .AddArcanicRepository<AppDbContext>()                    // IUnitOfWork over AppDbContext
+    .AddArcanicRepository()                                  // IUnitOfWork
+    .UseEntityFrameworkCore<AppDbContext>()                  // saves through AppDbContext (or .UseDapper(...), see Dapper)
     .AddRepositoriesFromAssemblyContaining<AppDbContext>();  // ProductRepository and ProductReadRepository, as their interfaces
 ```
 
@@ -220,18 +223,19 @@ Every member of `EfCoreRepository` and `EfCoreReadRepository` is virtual, so a r
 
 ```csharp
 services
-    .AddArcanicRepository<AppDbContext>(configuration =>
+    .AddArcanicRepository(configuration =>
     {
         configuration.RepositoryLifetime = ServiceLifetime.Scoped; // default; Transient also works, Singleton is rejected
         configuration.IncludeInternalTypes = true;                // default: repositories are usually internal
     })
+    .UseEntityFrameworkCore<AppDbContext>()                       // or .UseDapper(_ => new NpgsqlConnection(connectionString))
     .AddRepositoriesFromAssembly(typeof(AppDbContext).Assembly)  // or AddRepositoriesFromAssemblies / AddRepositoriesFromAssemblyContaining<T>
     .AddRepository<LegacyOrderRepository>();                      // or one at a time
 ```
 
 - Each repository is registered as its own class and as every interface it implements that is, or extends, `IRepository<TAggregate, TId>` or `IReadRepository<TAggregate, TId>`. The interfaces resolve the class, so they share one instance per scope.
 - Registering a repository twice has no effect, and the first repository registered for an interface keeps it.
-- One `IUnitOfWork` is registered per application, over one session: `AddArcanicRepository<AppDbContext>()` is short for `AddArcanicRepository().UseEntityFrameworkCore<AppDbContext>()`, and a Dapper-only application calls `AddArcanicRepository().UseDapper(...)`. Choosing the same session twice has no effect; choosing a different one throws an `InvalidOperationException`. To mix EF Core and Dapper, choose EF Core: the Dapper repositories share its connection.
+- One `IUnitOfWork` is registered per application, and it saves through the technology the builder chooses: `UseEntityFrameworkCore<AppDbContext>()` (from `Arcanic.Repository.EntityFrameworkCore`) or `UseDapper(connectionFactory)` (from `Arcanic.Repository.Dapper`). `AddArcanicRepository<AppDbContext>()` is a shortcut for `AddArcanicRepository().UseEntityFrameworkCore<AppDbContext>()`. Choosing the same session twice has no effect; choosing a different one throws an `InvalidOperationException`. To mix EF Core and Dapper, chain `UseEntityFrameworkCore<AppDbContext>().UseDapper()`: the Dapper repositories share EF Core's connection.
 
 > ⚠️ Assembly scanning uses reflection, so it isn't trimming or Native AOT safe: the scanning methods carry `[RequiresUnreferencedCode]`. `AddRepository<T>` is annotated for the trimmer.
 
@@ -276,7 +280,17 @@ internal sealed class CustomerRepository(IDbSession session)
 
 ### Dapper and EF Core together
 
-Keep `AddArcanicRepository<AppDbContext>()`. A Dapper repository that takes `IDbSession` then runs on the `DbContext`'s connection, inside its current transaction when one is open: it sees what EF Core saved. A common split is Dapper on the read side, for hand-tuned queries, and EF Core on the write side, for change tracking. The [sample](#-sample) does exactly that.
+Choose EF Core as the session, then add Dapper next to it, with no connection of its own:
+
+```csharp
+services
+    .AddArcanicRepository()
+    .UseEntityFrameworkCore<AppDbContext>() // the unit of work saves through AppDbContext
+    .UseDapper()                            // the Dapper repositories run on its connection
+    .AddRepositoriesFromAssemblyContaining<AppDbContext>();
+```
+
+A Dapper repository that takes `IDbSession` then runs on the `DbContext`'s connection, inside its current transaction when one is open: it sees what EF Core saved. A common split is Dapper on the read side, for hand-tuned queries, and EF Core on the write side, for change tracking. The [sample](#-sample) does exactly that.
 
 Dapper writes can sit next to EF Core changes too. `SaveChangesAsync` then opens a transaction, saves the EF Core changes, runs the staged Dapper statements, and commits: both, or neither. If you opened a transaction yourself (`Database.BeginTransactionAsync()`), it runs inside yours and leaves the commit to you.
 
@@ -297,15 +311,35 @@ internal sealed class ReportReadRepository([FromKeyedServices("replica")] Npgsql
 ### Good to know
 
 - 🔍 **No change tracking:** what `Update` writes is what its SQL says. Load, change and save the whole aggregate yourself.
-- 🧬 **Types are your database's:** Dapper maps columns through your ADO.NET provider. For example, EF Core stores a `Guid` as `TEXT` in SQLite, which Dapper reads only with a type handler: the sample registers one.
+- 🧬 **Types are your database's:** Dapper maps columns through your ADO.NET provider. When the database stores a type in its own format, register a Dapper type handler in either `UseDapper`: `UseDapper(dapper => dapper.AddTypeHandler(new MoneyTypeHandler()))`, or `UseDapper(connectionFactory, dapper => ...)`. `AddTypeHandler` also removes Dapper's built-in mapping of the type, without which Dapper would never ask the handler for a `Guid`, a `DateTime` or a `decimal`. Dapper's handlers are process-wide.
 - ⚠️ **No Native AOT:** Dapper maps rows with runtime code generation, so a Dapper repository isn't trimming or Native AOT safe.
+
+### SQLite
+
+`Arcanic.Repository.Dapper.Sqlite` adds SQLite to the Dapper package, which it brings along:
+
+```csharp
+// Dapper alone: a SqliteConnection per scope, and the SQLite type handlers
+services.AddArcanicRepository()
+    .UseDapperSqlite("Data Source=app.db")
+    .AddRepositoriesFromAssemblyContaining<CustomerRepository>();
+
+// Dapper next to EF Core on SQLite (the sample)
+services.AddArcanicRepository()
+    .UseEntityFrameworkCore<AppDbContext>()
+    .UseDapper(dapper => dapper.AddSqliteTypeHandlers())
+    .AddRepositoriesFromAssemblyContaining<AppDbContext>();
+```
+
+The type handlers read and write values as EF Core stores them on SQLite. EF Core stores a `Guid` as uppercase `TEXT`, while Microsoft.Data.Sqlite sends a `Guid` parameter as a `BLOB`, so without `SqliteGuidTypeHandler` a Dapper query by a `Guid` key finds nothing. Other databases have a native `Guid` type and need nothing.
 
 ## 🔭 OpenTelemetry
 
 Trace every save of the unit of work and every repository call, and measure how long they take:
 
 ```csharp
-services.AddArcanicRepository<AppDbContext>()
+services.AddArcanicRepository()
+    .UseEntityFrameworkCore<AppDbContext>()
     .AddRepositoriesFromAssemblyContaining<AppDbContext>()
     .AddTelemetry(); // 🔭 that's all the repositories need (package Arcanic.Repository.OpenTelemetry, referenced by this project)
 ```

@@ -33,6 +33,7 @@
     <Project Path="src/Arcanic.Repository/Arcanic.Repository.csproj" />
     <Project Path="src/Arcanic.Repository.EntityFrameworkCore/Arcanic.Repository.EntityFrameworkCore.csproj" />
     <Project Path="src/Arcanic.Repository.Dapper/Arcanic.Repository.Dapper.csproj" />
+    <Project Path="src/Arcanic.Repository.Dapper.Sqlite/Arcanic.Repository.Dapper.Sqlite.csproj" />
     <Project Path="src/Arcanic.Repository.OpenTelemetry/Arcanic.Repository.OpenTelemetry.csproj" />
     <Project Path="src/Arcanic.Repository.SourceGenerators/Arcanic.Repository.SourceGenerators.csproj" />
   </Folder>

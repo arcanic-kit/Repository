@@ -44,7 +44,9 @@ public sealed class SqliteDatabase : IDisposable
     {
         var services = new ServiceCollection();
         services.AddDbContext<StoreDbContext>(options => options.UseSqlite(ConnectionString));
-        services.AddArcanicRepository<StoreDbContext>()
+        services.AddArcanicRepository()
+            .UseEntityFrameworkCore<StoreDbContext>()
+            .UseDapper()
             .AddRepository<NoteRepository>()
             .AddRepository<CustomerRepository>()
             .AddRepository<CustomerReadRepository>();

@@ -5,7 +5,8 @@
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
   </PropertyGroup>
 
-  <!-- EF Core and Microsoft.Extensions: each target framework tracks its matching release line -->
+  <!-- EF Core, Microsoft.Data.Sqlite (the Dapper.Sqlite package's dependency) and Microsoft.Extensions: each target
+       framework tracks its matching release line -->
   <ItemGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />

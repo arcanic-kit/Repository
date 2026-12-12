@@ -5,7 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Arcanic.Repository.Dapper.Tests;
 
-// An application on EF Core (AddArcanicRepository<StoreDbContext>()) with Dapper repositories next to its EF Core ones.
+// An application on EF Core with Dapper repositories next to its EF Core ones: UseEntityFrameworkCore<StoreDbContext>().UseDapper().
 public sealed class MixedWithEntityFrameworkCoreTests : IDisposable
 {
     private readonly SqliteDatabase _database = new();

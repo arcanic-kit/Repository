@@ -2,8 +2,8 @@ version: 2
 
 updates:
   # NuGet packages, versioned centrally in Directory.Packages.props.
-  # EF Core (and Microsoft.Extensions.* on net10.0), Dapper and OpenTelemetry.Api.ProviderBuilderExtensions are the only
-  # library dependencies; the rest are test and sample packages.
+  # EF Core (and Microsoft.Extensions.* on net10.0), Dapper, Microsoft.Data.Sqlite and
+  # OpenTelemetry.Api.ProviderBuilderExtensions are the only library dependencies; the rest are test and sample packages.
   - package-ecosystem: nuget
     directory: /
     target-branch: main

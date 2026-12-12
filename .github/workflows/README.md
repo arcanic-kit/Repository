@@ -61,4 +61,5 @@ git push origin v11.0.0
 - `Arcanic.Repository`
 - `Arcanic.Repository.EntityFrameworkCore`
 - `Arcanic.Repository.Dapper`
+- `Arcanic.Repository.Dapper.Sqlite`
 - `Arcanic.Repository.OpenTelemetry`
