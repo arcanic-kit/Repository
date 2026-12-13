@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using Arcanic.Repository.Abstractions;
 
@@ -17,16 +18,18 @@ public sealed class ThingReadRepository : IThingReadRepository
     public Task<int> CountAsync(CancellationToken cancellationToken = default) => Task.FromResult(1);
 }
 
-// A session that only counts its saves and staged writes: the unit of work's contract, without a database.
+// A session that only records its saves, staged writes and transaction calls: the unit of work's contract, without a database.
 public sealed class FakeSession : IDbSession
 {
     private readonly List<Func<DbConnection, DbTransaction, CancellationToken, Task<int>>> _writes = [];
 
     public Type ContextType => typeof(FakeSession);
 
-    public DbTransaction? CurrentTransaction => null;
+    public DbTransaction? CurrentTransaction { get; private set; }
 
     public int Saves { get; private set; }
+
+    public List<string> TransactionCalls { get; } = [];
 
     public Exception? FailWith { get; set; }
 
@@ -48,6 +51,43 @@ public sealed class FakeSession : IDbSession
         _writes.Clear();
         return Task.FromResult(written);
     }
+
+    public Task BeginTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        TransactionCalls.Add("Begin");
+        CurrentTransaction = new FakeTransaction();
+        return Task.CompletedTask;
+    }
+
+    public Task CommitTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        TransactionCalls.Add("Commit");
+        CurrentTransaction = null;
+        return Task.CompletedTask;
+    }
+
+    public Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        TransactionCalls.Add("Rollback");
+        CurrentTransaction = null;
+        _writes.Clear();
+        return Task.CompletedTask;
+    }
+
+    private sealed class FakeTransaction : DbTransaction
+    {
+        public override IsolationLevel IsolationLevel => IsolationLevel.Unspecified;
+
+        protected override DbConnection? DbConnection => null;
+
+        public override void Commit()
+        {
+        }
+
+        public override void Rollback()
+        {
+        }
+    }
 }
 
 public sealed class OtherSession : IDbSession
@@ -61,4 +101,10 @@ public sealed class OtherSession : IDbSession
     public void Stage(Func<DbConnection, DbTransaction, CancellationToken, Task<int>> write) => throw new NotSupportedException();
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => Task.FromResult(0);
+
+    public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
 }

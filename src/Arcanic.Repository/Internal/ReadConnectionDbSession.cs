@@ -40,6 +40,13 @@ internal sealed class ReadConnectionDbSession(IDbSession session, Func<DbConnect
 
     public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default) => session.SaveChangesAsync(cancellationToken);
 
+    // The reads stay outside the transaction, on their own connection.
+    public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => session.BeginTransactionAsync(cancellationToken);
+
+    public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => session.CommitTransactionAsync(cancellationToken);
+
+    public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => session.RollbackTransactionAsync(cancellationToken);
+
     // The session itself belongs to the container, which disposes it.
     public ValueTask DisposeAsync() => _connection?.DisposeAsync() ?? ValueTask.CompletedTask;
 

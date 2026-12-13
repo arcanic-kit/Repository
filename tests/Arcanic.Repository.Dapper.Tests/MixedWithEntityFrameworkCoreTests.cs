@@ -123,4 +123,66 @@ public sealed class MixedWithEntityFrameworkCoreTests : IDisposable
         // Assert
         Assert.Equal(0, _database.Count("Customer"));
     }
+
+    [Fact]
+    public async Task CommitTransactionAsync_EntityFrameworkCoreChangesAndDapperWritesOverTwoSaves_CommitsThemAll()
+    {
+        // Arrange
+        await using var provider = _database.BuildMixedProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await unitOfWork.GetRepository<INoteRepository>().AddAsync(new Note(1, "Welcome"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        await unitOfWork.GetRepository<ICustomerRepository>().AddAsync(new Customer(1, "Ada"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Act
+        await unitOfWork.CommitTransactionAsync(CancellationToken);
+
+        // Assert
+        Assert.False(unitOfWork.HasActiveTransaction);
+        Assert.Equal(1, _database.Count("Note"));
+        Assert.Equal(1, _database.Count("Customer"));
+    }
+
+    [Fact]
+    public async Task RollbackTransactionAsync_AfterSavingEntityFrameworkCoreChangesAndDapperWrites_UndoesThemAll()
+    {
+        // Arrange
+        await using var provider = _database.BuildMixedProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await unitOfWork.GetRepository<INoteRepository>().AddAsync(new Note(1, "Welcome"), CancellationToken);
+        await unitOfWork.GetRepository<ICustomerRepository>().AddAsync(new Customer(1, "Ada"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Act
+        await unitOfWork.RollbackTransactionAsync(CancellationToken);
+
+        // Assert
+        Assert.False(unitOfWork.HasActiveTransaction);
+        Assert.Equal(0, _database.Count("Note"));
+        Assert.Equal(0, _database.Count("Customer"));
+        Assert.Empty(scope.ServiceProvider.GetRequiredService<StoreDbContext>().ChangeTracker.Entries());
+    }
+
+    [Fact]
+    public async Task BeginTransactionAsync_DapperReadRepositoryOnTheDbContextsConnection_ReadsTheUncommittedRows()
+    {
+        // Arrange
+        await using var provider = _database.BuildMixedProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await unitOfWork.GetRepository<ICustomerRepository>().AddAsync(new Customer(1, "Ada"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Act
+        var names = await unitOfWork.GetRepository<ICustomerReadRepository>().ListNamesAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(["Ada"], names);
+    }
 }

@@ -93,6 +93,130 @@ public sealed class UnitOfWorkTests : IDisposable
     }
 
     [Fact]
+    public async Task CommitTransactionAsync_TwoSaves_CommitsBoth()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var categories = unitOfWork.GetRepository<IRepository<Category, int>>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await categories.AddAsync(new Category("Phones"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        await categories.AddAsync(new Category("Tablets"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        var activeBeforeCommit = unitOfWork.HasActiveTransaction;
+
+        // Act
+        await unitOfWork.CommitTransactionAsync(CancellationToken);
+
+        // Assert
+        Assert.True(activeBeforeCommit);
+        Assert.False(unitOfWork.HasActiveTransaction);
+        await using var verify = _database.CreateContext();
+        Assert.Equal(2, await verify.Set<Category>().CountAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task RollbackTransactionAsync_AfterASave_UndoesItAndDiscardsWhatIsStaged()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var categories = unitOfWork.GetRepository<IRepository<Category, int>>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await categories.AddAsync(new Category("Phones"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        await categories.AddAsync(new Category("Tablets"), CancellationToken);
+
+        // Act
+        await unitOfWork.RollbackTransactionAsync(CancellationToken);
+        var writtenAfterRollback = await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Assert
+        Assert.False(unitOfWork.HasActiveTransaction);
+        Assert.Equal(0, writtenAfterRollback);
+        await using var verify = _database.CreateContext();
+        Assert.False(await verify.Set<Category>().AnyAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task Scope_DisposedWithTheTransactionOpen_RollsItBack()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+
+        // Act
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            await unitOfWork.BeginTransactionAsync(CancellationToken);
+            await unitOfWork.GetRepository<IRepository<Category, int>>().AddAsync(new Category("Phones"), CancellationToken);
+            await unitOfWork.SaveChangesAsync(CancellationToken);
+        }
+
+        // Assert
+        await using var verify = _database.CreateContext();
+        Assert.False(await verify.Set<Category>().AnyAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task CommitTransactionAsync_TransactionBegunOnTheDbContext_CommitsIt()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await scope.ServiceProvider.GetRequiredService<ShopDbContext>().Database.BeginTransactionAsync(CancellationToken);
+        await unitOfWork.GetRepository<IRepository<Category, int>>().AddAsync(new Category("Phones"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        var activeBeforeCommit = unitOfWork.HasActiveTransaction;
+
+        // Act
+        await unitOfWork.CommitTransactionAsync(CancellationToken);
+
+        // Assert
+        Assert.True(activeBeforeCommit);
+        await using var verify = _database.CreateContext();
+        Assert.Equal(1, await verify.Set<Category>().CountAsync(CancellationToken));
+    }
+
+    [Fact]
+    public async Task BeginTransactionAsync_TransactionAlreadyOpen_ThrowsNamingTheFix()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.BeginTransactionAsync(CancellationToken));
+
+        // Assert
+        Assert.Contains("CommitTransactionAsync", exception.Message, StringComparison.Ordinal);
+        Assert.True(unitOfWork.HasActiveTransaction);
+    }
+
+    [Fact]
+    public async Task CommitAndRollback_NoTransactionOpen_ThrowNamingTheFix()
+    {
+        // Arrange
+        await using var provider = BuildProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        // Act
+        var commit = await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.CommitTransactionAsync(CancellationToken));
+        var rollback = await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.RollbackTransactionAsync(CancellationToken));
+
+        // Assert
+        Assert.Contains("BeginTransactionAsync", commit.Message, StringComparison.Ordinal);
+        Assert.Contains("BeginTransactionAsync", rollback.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task GetRepository_RegisteredRepositories_SaveThroughTheUnitOfWork()
     {
         // Arrange

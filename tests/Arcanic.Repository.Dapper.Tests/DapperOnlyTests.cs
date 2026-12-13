@@ -123,6 +123,124 @@ public sealed class DapperOnlyTests : IDisposable
     }
 
     [Fact]
+    public async Task CommitTransactionAsync_TwoSaves_CommitsBoth()
+    {
+        // Arrange
+        await using var provider = _database.BuildDapperProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var customerRepository = unitOfWork.GetRepository<ICustomerRepository>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await customerRepository.AddAsync(new Customer(1, "Ada"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        await customerRepository.AddAsync(new Customer(2, "Grace"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        var activeBeforeCommit = unitOfWork.HasActiveTransaction;
+
+        // Act
+        await unitOfWork.CommitTransactionAsync(CancellationToken);
+
+        // Assert
+        Assert.True(activeBeforeCommit);
+        Assert.False(unitOfWork.HasActiveTransaction);
+        Assert.Equal(2, _database.Count("Customer"));
+    }
+
+    [Fact]
+    public async Task RollbackTransactionAsync_AfterASave_UndoesItAndDiscardsWhatIsStaged()
+    {
+        // Arrange
+        await using var provider = _database.BuildDapperProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        var customerRepository = unitOfWork.GetRepository<ICustomerRepository>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await customerRepository.AddAsync(new Customer(1, "Ada"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+        await customerRepository.AddAsync(new Customer(2, "Grace"), CancellationToken);
+
+        // Act
+        await unitOfWork.RollbackTransactionAsync(CancellationToken);
+        var writtenAfterRollback = await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Assert
+        Assert.False(unitOfWork.HasActiveTransaction);
+        Assert.Equal(0, writtenAfterRollback);
+        Assert.Equal(0, _database.Count("Customer"));
+    }
+
+    [Fact]
+    public async Task BeginTransactionAsync_ReadRepository_ReadsTheUncommittedRows()
+    {
+        // Arrange
+        await using var provider = _database.BuildDapperProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+        await unitOfWork.GetRepository<ICustomerRepository>().AddAsync(new Customer(1, "Ada"), CancellationToken);
+        await unitOfWork.SaveChangesAsync(CancellationToken);
+
+        // Act
+        var names = await unitOfWork.GetRepository<ICustomerReadRepository>().ListNamesAsync(CancellationToken);
+
+        // Assert
+        Assert.Equal(["Ada"], names);
+    }
+
+    [Fact]
+    public async Task Scope_DisposedWithTheTransactionOpen_RollsItBack()
+    {
+        // Arrange
+        await using var provider = _database.BuildDapperProvider();
+
+        // Act
+        await using (var scope = provider.CreateAsyncScope())
+        {
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+            await unitOfWork.BeginTransactionAsync(CancellationToken);
+            await unitOfWork.GetRepository<ICustomerRepository>().AddAsync(new Customer(1, "Ada"), CancellationToken);
+            await unitOfWork.SaveChangesAsync(CancellationToken);
+        }
+
+        // Assert
+        Assert.Equal(0, _database.Count("Customer"));
+    }
+
+    [Fact]
+    public async Task BeginTransactionAsync_TransactionAlreadyOpen_ThrowsNamingTheFix()
+    {
+        // Arrange
+        await using var provider = _database.BuildDapperProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+        await unitOfWork.BeginTransactionAsync(CancellationToken);
+
+        // Act
+        var exception = await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.BeginTransactionAsync(CancellationToken));
+
+        // Assert
+        Assert.Contains("CommitTransactionAsync", exception.Message, StringComparison.Ordinal);
+        Assert.True(unitOfWork.HasActiveTransaction);
+    }
+
+    [Fact]
+    public async Task CommitAndRollback_NoTransactionOpen_ThrowNamingTheFix()
+    {
+        // Arrange
+        await using var provider = _database.BuildDapperProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+        // Act
+        var commit = await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.CommitTransactionAsync(CancellationToken));
+        var rollback = await Assert.ThrowsAsync<InvalidOperationException>(() => unitOfWork.RollbackTransactionAsync(CancellationToken));
+
+        // Assert
+        Assert.Contains("BeginTransactionAsync", commit.Message, StringComparison.Ordinal);
+        Assert.Contains("BeginTransactionAsync", rollback.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Scope_DisposedWithoutASave_WritesNothing()
     {
         // Arrange

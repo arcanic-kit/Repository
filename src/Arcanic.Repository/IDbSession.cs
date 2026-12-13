@@ -12,7 +12,8 @@ namespace Arcanic.Repository;
 /// <c>DbContext</c>, so a Dapper repository next to EF Core repositories runs on the context's connection and saves
 /// with its changes; <c>UseDapper(connectionFactory)</c> alone makes it a connection of its own. Next to EF Core,
 /// <c>UseDapper(connectionFactory)</c> gives the read repositories that connection instead
-/// (<see cref="GetOpenReadConnectionAsync"/>). <see cref="IUnitOfWork.SaveChangesAsync"/> calls <see cref="SaveChangesAsync"/>.
+/// (<see cref="GetOpenReadConnectionAsync"/>). <see cref="IUnitOfWork.SaveChangesAsync"/> calls <see cref="SaveChangesAsync"/>, and
+/// the unit of work's transaction methods call their namesakes here.
 /// </para>
 /// <para>
 /// Implement it to plug in another data access technology, and register it with <c>UseDbSession&lt;TSession&gt;()</c>.
@@ -61,9 +62,37 @@ public interface IDbSession
     void Stage(Func<DbConnection, DbTransaction, CancellationToken, Task<int>> write);
 
     /// <summary>
-    /// Saves every change staged since the last save in a single transaction.
+    /// Saves every change staged since the last save in a single transaction: <see cref="CurrentTransaction"/>, which
+    /// stays open, or else one of its own, which it commits.
     /// </summary>
     /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
     /// <returns>A task whose result is the number of rows written.</returns>
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Opens a transaction on the session's connection, which becomes <see cref="CurrentTransaction"/> until
+    /// <see cref="CommitTransactionAsync"/> or <see cref="RollbackTransactionAsync"/> ends it. If the scope ends first,
+    /// the session disposes it, which rolls it back.
+    /// </summary>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A task that completes when the transaction is open.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="CurrentTransaction"/> is already set.</exception>
+    Task BeginTransactionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Commits <see cref="CurrentTransaction"/>, then disposes it. If the commit fails, it stays current, for
+    /// <see cref="RollbackTransactionAsync"/>.
+    /// </summary>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A task that completes when the transaction is committed.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="CurrentTransaction"/> is not set.</exception>
+    Task CommitTransactionAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Rolls back <see cref="CurrentTransaction"/>, disposes it, and discards the changes staged since the last save.
+    /// </summary>
+    /// <param name="cancellationToken">A token to monitor for cancellation requests.</param>
+    /// <returns>A task that completes when the transaction is rolled back.</returns>
+    /// <exception cref="InvalidOperationException"><see cref="CurrentTransaction"/> is not set.</exception>
+    Task RollbackTransactionAsync(CancellationToken cancellationToken = default);
 }

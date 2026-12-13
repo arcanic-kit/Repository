@@ -21,7 +21,7 @@
 
 - 🧱 **Domain building blocks**: `Entity<TId>` (identity equality) and `AggregateRoot<TId>`
 - 📚 **A write side and a read side per aggregate**: `IRepository<TAggregate, TId>` for commands (tracked) and `IReadRepository<TAggregate, TId>` for queries (untracked), each extended with the queries the aggregate needs
-- 🧾 **Unit of work**: application services inject `IUnitOfWork` alone, get their repositories from it, and save everything they staged in one transaction
+- 🧾 **Unit of work**: application services inject `IUnitOfWork` alone, get their repositories from it, and save everything they staged in one transaction, or span several saves with `BeginTransactionAsync`, `CommitTransactionAsync` and `RollbackTransactionAsync`
 - 🗄️ **Entity Framework Core**: derive from `EfCoreRepository<TDbContext, TAggregate, TId>` or `EfCoreReadRepository<TDbContext, TAggregate, TId>` and write only your queries
 - 🗃️ **Dapper, alone or with EF Core**: `DapperRepository<TAggregate, TId>` and `DapperReadRepository<TAggregate, TId>`, for example reads on Dapper and writes on EF Core, over one connection and one transaction
 - 🌱 **Safe updates of aggregates**: new child entities with keys your domain generated are inserted, not taken for existing rows
@@ -41,7 +41,7 @@ dotnet add package Arcanic.Repository.OpenTelemetry        # tracing and metrics
 
 | Package | What it holds | Depends on |
 |---|---|---|
-| `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IReadRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`) | nothing |
+| `Arcanic.Repository.Abstractions` | `Entity<TId>`, `AggregateRoot<TId>`, `IRepository<TAggregate, TId>`, `IReadRepository<TAggregate, TId>`, `IUnitOfWork` (`GetRepository`, `SaveChangesAsync`, `BeginTransactionAsync`, `CommitTransactionAsync`, `RollbackTransactionAsync`) | nothing |
 | `Arcanic.Repository` | registration, the unit of work, `IDbSession` (the unit of work's link to the database) | the abstractions, `Microsoft.Extensions.DependencyInjection.Abstractions` |
 | `Arcanic.Repository.EntityFrameworkCore` | `EfCoreRepository<TDbContext, TAggregate, TId>`, `EfCoreReadRepository<TDbContext, TAggregate, TId>`, `UseEntityFrameworkCore<TDbContext>()` | `Arcanic.Repository`, `Microsoft.EntityFrameworkCore.Relational` |
 | `Arcanic.Repository.Dapper` | `DapperRepository<TAggregate, TId>`, `DapperReadRepository<TAggregate, TId>`, `UseDapper(...)` and its `DapperConfiguration` | `Arcanic.Repository`, `Dapper` |
@@ -197,6 +197,38 @@ await unitOfWork.SaveChangesAsync(cancellationToken); // both, or neither
 `GetRepository<TRepository>()` takes any repository interface, write or read: your own (`IProductRepository`, `IProductReadRepository`) or the generic ones (`IRepository<Product, Guid>`, `IReadRepository<Product, Guid>`). It returns the scope's instance, the same one constructor injection would give, so the repositories and the unit of work share the scope's `DbContext`. It throws an `InvalidOperationException` when no repository is registered for the interface. Injecting repositories directly still works, for code that prefers it.
 
 The repositories and the unit of work are scoped (one per request in ASP.NET Core), as the `DbContext` is.
+
+### Transactions
+
+Each save runs in a transaction of its own. When an operation needs several saves to commit together (a save that generates a key a later step needs, say), or wants to decide after saving whether to keep what it wrote, open a transaction on the unit of work:
+
+```csharp
+await unitOfWork.BeginTransactionAsync(cancellationToken);
+
+try
+{
+    await orderRepository.AddAsync(order, cancellationToken);
+    await unitOfWork.SaveChangesAsync(cancellationToken); // in the transaction, not committed yet
+
+    invoice.Bill(order.Id);
+    await invoiceRepository.AddAsync(invoice, cancellationToken);
+    await unitOfWork.SaveChangesAsync(cancellationToken);
+
+    await unitOfWork.CommitTransactionAsync(cancellationToken); // both saves, or neither
+}
+catch
+{
+    await unitOfWork.RollbackTransactionAsync(cancellationToken);
+    throw;
+}
+```
+
+- Between `BeginTransactionAsync` and `CommitTransactionAsync`, every save runs in that transaction, EF Core changes and Dapper writes alike, and so do the queries on the session's connection: they see what the transaction wrote. Dapper read repositories with a connection of their own (`UseDapper(connectionFactory)` next to EF Core) stay outside it.
+- `CommitTransactionAsync` commits only what was saved: call `SaveChangesAsync` first. If the commit fails, the transaction stays open for `RollbackTransactionAsync`.
+- `RollbackTransactionAsync` undoes every save since `BeginTransactionAsync` and discards what's staged and not yet saved. On EF Core it also clears the change tracker, whose entries would otherwise claim rows that no longer exist: read aggregates again before changing them.
+- A scope that ends with the transaction still open rolls it back.
+- `HasActiveTransaction` tells whether one is open, which a pipeline behavior can check before opening its own. On EF Core it also sees a transaction begun on the `DbContext` (`Database.BeginTransactionAsync()`), which `CommitTransactionAsync` and `RollbackTransactionAsync` then end.
+- One transaction at a time: `BeginTransactionAsync` throws an `InvalidOperationException` while one is open, and `CommitTransactionAsync` and `RollbackTransactionAsync` throw when none is.
 
 ## 🔄 Reading and updating
 

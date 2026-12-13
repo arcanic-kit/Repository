@@ -48,6 +48,55 @@ internal sealed class EfCoreDbSession<TDbContext>(TDbContext dbContext) : IDbSes
             ? dbContext.SaveChangesAsync(cancellationToken)
             : SaveWithStagedWritesAsync(cancellationToken);
 
+    /// <inheritdoc />
+    /// <remarks>The context's transaction: <c>Database.CurrentTransaction</c>, disposed with the context.</remarks>
+    public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        if (dbContext.Database.CurrentTransaction is not null)
+        {
+            throw new InvalidOperationException(
+                "A transaction is already open in this scope. Commit it (IUnitOfWork.CommitTransactionAsync) or roll it back (IUnitOfWork.RollbackTransactionAsync) before beginning another.");
+        }
+
+        await dbContext.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>Commits the context's current transaction, whoever began it.</remarks>
+    public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        var transaction = CurrentContextTransaction();
+
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        await transaction.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// Rolls back the context's current transaction, whoever began it, then clears the change tracker: the entries it
+    /// saved in the transaction would otherwise claim rows that no longer exist.
+    /// </remarks>
+    public async Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
+    {
+        var transaction = CurrentContextTransaction();
+
+        try
+        {
+            await transaction.RollbackAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await transaction.DisposeAsync().ConfigureAwait(false);
+            _writes.Clear();
+            dbContext.ChangeTracker.Clear();
+        }
+    }
+
+    private IDbContextTransaction CurrentContextTransaction() =>
+        dbContext.Database.CurrentTransaction
+            ?? throw new InvalidOperationException(
+                "No transaction is open in this scope. Begin one with IUnitOfWork.BeginTransactionAsync first.");
+
     private async Task<int> SaveWithStagedWritesAsync(CancellationToken cancellationToken)
     {
         var writes = _writes.ToArray();
