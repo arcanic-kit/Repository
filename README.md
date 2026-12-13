@@ -6,7 +6,7 @@
 
 <p align="center">
   ✨ The repository and unit of work patterns for .NET aggregates —<br />
-  with a dependency-free domain layer and an Entity Framework Core implementation.
+  with a dependency-free domain layer, on Entity Framework Core, Dapper, or both.
 </p>
 
 <p align="center">

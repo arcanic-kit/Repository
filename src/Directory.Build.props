@@ -22,7 +22,8 @@
     <PackageReleaseNotes>https://github.com/arcanic-kit/Repository/releases</PackageReleaseNotes>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
-    <PackageIcon>logo.png</PackageIcon>
+    <!-- 128x128, as NuGet recommends; the README shows the full-size logo.png -->
+    <PackageIcon>icon.png</PackageIcon>
 
     <!-- Packaging (packages are produced by an explicit `dotnet pack`, which also runs package validation) -->
     <PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
@@ -50,10 +51,10 @@
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
   </PropertyGroup>
 
-  <!-- Include logo and readme in all packages -->
+  <!-- Include the icon and readme in all packages -->
   <ItemGroup>
     <None Include="$(MSBuildThisFileDirectory)\..\README.md" Pack="true" PackagePath="\" />
-    <None Include="$(MSBuildThisFileDirectory)\..\assets\images\logo.png" Pack="true" PackagePath="\" Condition="Exists('$(MSBuildThisFileDirectory)\..\assets\images\logo.png')" />
+    <None Include="$(MSBuildThisFileDirectory)\..\assets\images\icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>
