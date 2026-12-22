@@ -51,9 +51,9 @@
 
   <!-- Sample -->
   <ItemGroup>
-    <PackageVersion Include="Arcanic.Mediator.Command" Version="11.1.1" />
-    <PackageVersion Include="Arcanic.Mediator.OpenTelemetry" Version="11.1.1" />
-    <PackageVersion Include="Arcanic.Mediator.Query" Version="11.1.1" />
+    <PackageVersion Include="Arcanic.Mediator.Command" Version="11.1.2" />
+    <PackageVersion Include="Arcanic.Mediator.OpenTelemetry" Version="11.1.2" />
+    <PackageVersion Include="Arcanic.Mediator.Query" Version="11.1.2" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.1" />
     <PackageVersion Include="Scalar.AspNetCore" Version="3.6.0" />
   </ItemGroup>
